@@ -1,6 +1,7 @@
 ---
 name: pyinstaller
 description: 把 Python 程序打包成独立可执行文件（.exe、单文件、目录），并分发交付、制作安装包时使用本技能，涵盖安装、spec 文件、hook 与隐藏依赖收集、运行时资源定位、打包与运行排错、代码签名与多渠道分发、用 Inno Setup 制作安装包。当用户提到 PyInstaller、pyinstaller 打包、--onefile / --onedir、spec、hook、冻结 Python 程序、生成 exe、打包后报缺少模块或找不到资源、代码签名/公证、安装包等场景，即使未点名 PyInstaller 也应使用本技能。技能自带官方最新源码与文档快照及台账式上游同步机制。
+license: MIT
 ---
 
 # PyInstaller 使用技能
