@@ -1,0 +1,42 @@
+﻿{
+  "schema": "upstream-sync-v1",
+  "skill": "pyinstaller",
+  "description": "pyinstaller 上游源码快照台账：单一 git 源，pin 到最新 release tag，白名单保留式裁剪，逐字校验。",
+  "include": {
+    "dirs": [
+      "PyInstaller",
+      "doc",
+      "tests"
+    ],
+    "exclude": [
+      "doc/bootloader-building.rst",
+      "doc/development/",
+      "doc/conf.py",
+      "doc/Makefile",
+      "doc/make.bat",
+      "doc/requirements.txt",
+      "doc/_common_definitions.txt",
+      "doc/help2rst.py",
+      "doc/_static/css/",
+      "doc/_static/pyinstaller-draft1a-100_trans.png",
+      "doc/_static/pyinstaller-draft1a.ico",
+      "doc/pyi-makespec.1",
+      "doc/pyinstaller.1",
+      "doc/man-pages.rst",
+      "doc/man/"
+    ],
+    "note": "顶层配置文件全部保留；以上三个顶层目录整体保留，但 exclude 列出的 doc 子路径不纳入同步：bootloader-building.rst（bootloader 源码未纳入，无法实操）、development/（贡献者开发流程）、man 页与 roff man（与 usage.rst 重复）、Sphinx 构建脚手架与无 rst 引用的静态素材；被 advanced-topics.rst 引用的 3 张归档结构图仍保留。其余顶层目录（bootloader/icons/news/release/scripts/.github 等）一律裁剪；.git 纳入裁剪、本地不留。fingerprint 由脚本 _relevant + _fingerprint 口径计算，--check 与快照基线同源。"
+  },
+  "sources": [
+    {
+      "id": "pyinstaller",
+      "repo": "pyinstaller/pyinstaller",
+      "ref": "latest_release_tag",
+      "local_dir": "pyinstaller",
+      "pinned_tag": "v6.22.3",
+      "pinned_sha": "ecd7993d65c43b254f4e3f718e36d5b4a70a3ed5",
+      "snapshot_sha256": "4718c8cd44e851dc99023e64e52d84d3abf38a6271395c82a33d067d67a1b3b3",
+      "note": "来源 releases/latest（v6.22.3，2026-09-12）；tag -> commit SHA 锁定；按保留清单逐文件下载+SHA 校验，增量只补下载不一致的文件；本地不留 .git。"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+# 同步机制的临时状态（备份/事务标记/锁）
+.sync_upstream/
+
+# 事务式替换的临时目录
+.sync-backup-*/
+.sync-new-*/
+# 官方上游快照：由 sync_upstream.py 在用户端补全，不随仓库分发
+pyinstaller/
+# 同步机制临时状态与缓存
+__pycache__/
+*.py[cod]
