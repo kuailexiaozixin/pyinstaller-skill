@@ -90,53 +90,55 @@ pip install -r requirements-build.txt
 
 ---
 
-## 依赖安装：pip 与 uv 双路线
+## 依赖安装：pip 为主，uv 为可选加速路线
 
-两种安装路线都可用：**默认 pip**（兼容性最广、零额外依赖），**uv 为可选路线**（解析与下载更快、在某些受限网络下更稳）。下文两节分别给出用法与纪律；选定一种即可，不必混用。
+> 本技能默认 **pip**（覆盖最广、零额外依赖）。**uv 是可选加速路线**——它显著更快，但不是 pip 的即插即换替代品；引入它必须接受下述行为差异。CI/受限网络或依赖树很大时才值得切换；日常 pip 足够。
 
-`uv`（Rust 实现的 Python 包管理器）可作为 pip 的替代，用于构建 venv 与装依赖。**它是可选增强，不是必需步骤**——pip 能满足全部场景；当 pip 在目标网络下不可用、或需要它的解析速度时再引入。
+### 何时用 uv
 
-## 为什么有时需要它
+- 每次全新构建（CI、发布流水线）——解析与安装比 pip 快一个量级（独立基准：冷解析约 10–16×，暖缓存下可达数十倍；首次冷安装仍约 2–8×，差距远小于宣传的 10–100×）。
+- 国内镜像或受限网络下 pip 走不通（TLS 指纹拦截/断流重试）——uv 的独立网络栈与并行下载常能完成。
+- 依赖树大（数十个直接 + 上百个传递依赖）且需要频繁重解析/重安装。
 
-- **网络受限环境**：pip 直连官方源可能被 TLS 指纹拦截（表现为 403 Forbidden）或断流重试耗尽；uv 的另一个 HTTP 栈常能连通国内镜像。
-- **速度**：解析与大依赖树安装通常快数倍，适合"每次全新构建"的流水线。
+### uv 的明确行为差异（不是"换一行命令就好"）
 
-## 基本用法（在已有 venv 里用 uv，装到指定解释器）
+- **不识别 `--user`，默认必须有 venv**——无 venv 时直接报错，需 `--system` 或 `--python` 显式指定；
+- **不读 pip.conf / `PIP_*` 环境变量**——用 `UV_*`、`uv.toml` 或 `pyproject.toml` 的 `[tool.uv.pip]`；
+- **默认不编译 .pyc**（首次 import 变慢；Docker 生产建议 `UV_COMPILE_BYTECODE=1`）；
+- **索引策略默认 `first-index`**——每个包只从第一个含它的索引取（防御依赖混淆）；pip 是多索引择优。要用 pip 行为须显式 `--index-strategy unsafe-best-match`，并自担依赖混淆风险；
+- **解析结果可与 pip 不同**（合法但版本选择不同）。要稳定重现：收紧版本约束或用 lockfile；`uv pip compile` 默认不写文件（要 `-o`）、extras 默认剥离、index 默认不写入；
+- **同一个 venv 并行安装会被串行化**（uv 加锁，pip 并行容忍）——多 job 并行需调大 `UV_LOCK_TIMEOUT` 或串行；
+- **企业私网/私有索引**需显式配置；uv 能按需下载 Python（`uv python install`），封闭网络里这条路走不通；
+- **uv 迭代快**——生产环境必须 pin 版本；
+- **uv 补不了"缺失的原生运行时"**（如 embeddable Python 缺 venv/pip/CA bundle 时），先补齐再谈加速。
+
+### 两种路线在 PyInstaller 工作流里的位置
+
+uv 只替代 venv 创建与装依赖两步；**构建仍是 `python -m PyInstaller`**，指向 uv 准备好的那个解释器。
 
 ```bash
-# 指向某个 venv 的解释器装包（venv 仍由 python -m venv 创建）
-uv pip install --python <venv>/Scripts/python.exe \
-    --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
-    <pkg>
+# pip 路线（默认）
+python -m venv .build-venv
+.build-venv/Scripts/pip install <你的应用实际依赖> pyinstaller
+.build-venv/Scripts/python -m PyInstaller --clean --noconfirm main.py
 ```
 
 ```bash
-# uv 自己建 venv 并装包（一步）
+# uv 路线（可选加速）
 uv venv --python 3.13 .build-venv
-uv pip install --python .build-venv/Scripts/python.exe <pkg>
+uv pip install --python .build-venv/Scripts/python.exe     --index-url https://pypi.tuna.tsinghua.edu.cn/simple     <你的应用实际依赖> pyinstaller
+.build-venv/Scripts/python -m PyInstaller --clean --noconfirm main.py
 ```
 
-```bash
-# 从 lockfile 精确复现（CI 推荐）
-uv pip sync --python .build-venv/Scripts/python.exe requirements.txt
-```
+### 本技能的取舍
 
-## 在 PyInstaller 工作流里的位置
+**双路线，pip 为主、uv 可选**——不统一改成单路线：
 
-uv 只替代 venv 创建与装依赖两步；**构建仍是 `python -m PyInstaller`**，在 uv 准备好的那个 venv 解释器上执行：
+- 单走 pip 会排除掉"CI 全新构建/受限网络"这个 uv 的主要价值场景；
+- 单走 uv 又会把 `--user`、多索引择优、企业私网、并行安装这些 pip 行为当既定期望，制造 CI 回归。
 
-```bash
-uv venv --python 3.13 .build-venv
-uv pip install --python .build-venv/Scripts/python.exe <你的应用实际依赖> pyinstaller
-.build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm main.py
-```
+两个入口并存、按场景选，是成本最低的兼容方式。国内镜像优先（清华/阿里/中科大/bfsu），官方源最后兜底；具体可用性随网络环境变化，**用前先探活**。CI 上用 `astral-sh/setup-uv` 官方 action；随仓库分发 uv 二进制（15–22MB）前先确认它真能解决你的网络问题——否则只是额外的资产负担。
 
-## 纪律
-
-- **uv 装不进"缺失的原生运行时"**（如 embeddable Python 没有 pip/venv/CA bundle 时，先补齐再谈快；见 11 §5 的 embeddable 清单）。
-- 国内镜像优先（清华/阿里/中科大/bfsu），官方源作为最后兜底；**具体可用性随网络环境变化，用前先探活**。
-- uv 的 `--index-url`/`--extra-index-url` 语义与 pip 相同；`--python` 指定目标解释器，不会自己再建环境（除非显式 `uv venv`）。
-- CI 上用 `astral-sh/setup-uv` 官方 action；或下载单文件二进制（约 15–22MB）随仓库分发——**注意这会加大构建资产**，除非网络真的需要，否则不必捆绑。
 
 ---
 

@@ -85,6 +85,16 @@ a = Analysis(['src/main.py'], collect_submodules=['pkg'], collect_data=['pkg'])
 构建**照样成功**（exit 0），但产物里 `pkg` 的数据文件一个都没有；运行时才报 `KeyError` / 模块缺失。
 
 **根因**（PyInstaller 源码 `PyInstaller/building/build_main.py` 的 `Analysis.__init__`）：
+
+**同源的第二个坑（写 `.spec` 定位资源时必踩）**：PyInstaller 用 `exec()` 执行 spec 文件，命名空间里**没有** `__file__`——用 `os.path.dirname(os.path.abspath(__file__))` 取 spec 所在目录会直接 `NameError`。要用 PyInstaller 自带的全局 `SPECPATH`（= spec 所在目录）：
+
+```python
+_HERE = SPECPATH                      # 而不是 __file__
+ICON = os.path.join(_HERE, "icon.ico")
+ENTRY = os.path.join(_HERE, "entry.py")
+```
+
+这样同一份 spec 在构建机与 CI/其他目录布局下都能工作。
 `Analysis.__init__` 的签名里**根本没有** `collect_submodules` / `collect_data` 这两个参数——形参只有 `scripts, pathex, binaries, datas, hiddenimports, hookspath, hooksconfig, excludes, runtime_hooks, cipher, ..., module_collection_mode, optimize`，末尾接 `**_kwargs`。于是 `collect_*` 落进 `**_kwargs` 被**静默丢弃**，既不收集、也不报错。这是"构建成功却少文件"这类静默缺陷的元凶。
 
 **根因 2（同源坑）**：helper 函数本体没错，但 `collect_*` 在 spec 执行时按**构建解释器当前 `sys.path`** 解析包；仅靠 `Analysis(pathex=[...])` 救不了它——`pathex` 只对后续 Analysis 生效，collect 调用发生在 spec 顶部、`pathex` 还没生效时，包便"不可发现"→只警告 `skipping data collection ... not a package` 后返回空列表，症状与 kwargs 吞没完全一致。两种正确处理二选一：
