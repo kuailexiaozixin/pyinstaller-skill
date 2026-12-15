@@ -1,4 +1,7 @@
 # spec、Hook 与依赖收集加固
+<!-- skill snapshot: pyinstaller 6.22.3, verified 2026-12-14 -->
+
+
 
 
 ---
@@ -6,7 +9,7 @@
 # 构建加固（高级陷阱与实战经验）
 
 > 适用范围：均为**依赖/环境相关**的进阶坑。日常「最小 venv + Web 框架/桌面壳/uvicorn」栈较少触发，但一旦遇到会导致构建直接失败，故收录为加固知识。
-> 诚实边界：条目 1（stdhook 覆盖法）、条目 2（裁剪优于全量收集）为通用模式，需在受限 CI / 含不稳定 stdhook 的第三方包环境下实测；**条目 3（`.spec` 时 CLI flag 非法）已于 2026-07-30 本机 PyInstaller 6.21.0 实跑验证**，且与官方文档一致：当构建命令传入 `.spec` 文件时，PyInstaller 自 5.0 起拒绝一切 makespec 选项（`--onefile`/`--windowed`/`--console`/`--hidden-import`/`--collect-submodules`/`--add-data`/`--noupx` 等），只允许进程级选项（见官方 [Spec Files](https://pyinstaller.org/en/stable/spec-files.html)）。
+> 诚实边界：条目 1（stdhook 覆盖法）、条目 2（裁剪优于全量收集）为通用模式，需在受限 CI / 含不稳定 stdhook 的第三方包环境下验证；条目 3（`.spec` 时 CLI flag 非法）与官方文档一致：当构建命令传入 `.spec` 文件时，PyInstaller 自 5.0 起拒绝一切 makespec 选项（`--onefile`/`--windowed`/`--console`/`--hidden-import`/`--collect-submodules`/`--add-data`/`--noupx` 等），只允许进程级选项（见官方 [Spec Files](https://pyinstaller.org/en/stable/spec-files.html)）。
 
 ---
 
@@ -42,16 +45,16 @@ for root, _d, files in os.walk(base):
 
 对含大量子模块的大包（如 `*_cli`、`*_agent`），**不要用 `collect_submodules("big_pkg")`**——它会递归强导所有 submodule（含用不到的 provider SDK / TUI），既膨胀体积又可能触发沙箱资源上限被杀死。
 
-**做法**：从入口追踪 + 仅加真正用到的 `hiddenimports` + `excludes` 掉 TUI 与未用 provider。对纯 Python 小包（如 `fasthtml`）则 `collect_submodules` 成本低且安全——本技能构建命令中的 `--collect-submodules fasthtml` 即此理。
+**做法**：从入口追踪 + 仅加真正用到的 `hiddenimports` + `excludes` 掉 TUI 与未用 provider。对纯 Python 小包则 `collect_submodules` 成本低且安全（如示例命令中的 `--collect-submodules <你的Web框架>`）。
 
 | 包类型 | 推荐方式 |
 |--------|----------|
-| 小、纯 Python（fasthtml） | `--collect-submodules fasthtml`（安全、低成本） |
+| 小、纯 Python 的框架包 | `--collect-submodules <包名>`（安全、低成本） |
 | 大、含大量可选 provider（*_cli/*_agent） | 手动列 `hiddenimports` + `excludes` 未用部分，**禁止** blanket collect |
 
 ---
 
-## 3. 传入 `.spec` 时绝大多数 CLI flag 非法（PyInstaller 6.21.0 实测）
+## 3. 传入 `.spec` 时绝大多数 CLI flag 非法
 
 当构建命令传入一个 `.spec` 文件路径时，PyInstaller 把所有「会写进 spec **内容**」的 CLI 参数当作非法并**直接报错**（不是静默忽略）：
 
@@ -59,7 +62,7 @@ for root, _d, files in os.walk(base):
       --onedir/--onefile
     makespec options not valid when a .spec file is given
 
-**本机实测（2026-07-30，PyInstaller 6.21.0）被拒清单**：
+**被拒清单**：
 
 | 传入的 CLI flag | 结果 |
 |----------------|------|
@@ -71,19 +74,54 @@ for root, _d, files in os.walk(base):
 | `--collect-submodules`/`--collect-data`/`--collect-all` | ❌ 报错 |
 | `--noupx`（禁用 UPX 的开关） | ❌ 报错（UPX 属 EXE 内容） |
 
-> ⚠️ **重要纠正（推翻上游「可在 CLI 用」的说法）**：上游 python-pyinstaller-build 原表述「`--collect-submodules` / `--hidden-import` 等**可以**在 CLI 用、只是无需重复」**不成立**——这两个同样是 makespec 选项，传 `.spec` 时一并被拒。所有收集指令必须写进 `.spec` 的 `hiddenimports` / `Analysis(collect_submodules=[...], collect_data=[...])`，不能靠 CLI 补。
+> ⚠️ **重要纠正（推翻上游「可在 CLI 用」的说法）**：上游 python-pyinstaller-build 原表述「`--collect-submodules` / `--hidden-import` 等**可以**在 CLI 用、只是无需重复」**不成立**——这两个同样是 makespec 选项，传 `.spec` 时一并被拒。所有收集指令必须写进 `.spec`，不能靠 CLI 补。**收集指令的正确写法是用 `PyInstaller.utils.hooks` 里的 helper 函数，把结果赋给 `Analysis` 的 `datas=` / `hiddenimports=` 参数**（见下方骨架），而**不是**把 `collect_submodules=[...]` / `collect_data=[...]` 当作 `Analysis()` 的 kwargs 直接传（下一节详述为何那样会被**静默吞掉、构建"成功"却零收集**）。
 
-**关于 `--upx`**：它**不是合法 CLI flag**（会报 `error: ambiguous option: --upx could match --upx-exclude, --upx-dir`）。禁用 UPX 在 CLI 用 `--noupx`，在 `.spec` 内用 `EXE(..., upx=False)`；`--upx-dir` / `--upx-exclude` 是合法 CLI flag（可与 `.spec` 同用，属进程级）。
+### 头号陷阱：`collect_*` 不是 `Analysis()` 的 kwargs，会被静默吞掉（PyInstaller 6.22.3 实测）
 
-**可与 `.spec` 同用的合法 CLI flag（官方文档确认）**：`--noconfirm`、`--clean`、`--workpath`、`--distpath`、`--log-level`、`--upx-dir`、`--upx-exclude`。
+**现象**：把收集指令写成
+```python
+a = Analysis(['src/main.py'], collect_submodules=['pkg'], collect_data=['pkg'])
+```
+构建**照样成功**（exit 0），但产物里 `pkg` 的数据文件一个都没有；运行时才报 `KeyError` / 模块缺失。
 
-**正确做法**：用 `.spec` 驱动构建时，命令行只保留上面这些进程级选项和 `<spec文件>`；`onefile` / `console` / `upx` / `hidden-import` / `collect-submodules` 全部写进 spec。单文件（onefile）与目录（onedir）的 spec 骨架不同——**带 `COLLECT` 的是 onedir（本技能默认）**，没有 `COLLECT` 的是 onefile（用户明确要单文件时用）：
+**根因**（PyInstaller 源码 `PyInstaller/building/build_main.py` 的 `Analysis.__init__`）：
+`Analysis.__init__` 的签名里**根本没有** `collect_submodules` / `collect_data` 这两个参数——形参只有 `scripts, pathex, binaries, datas, hiddenimports, hookspath, hooksconfig, excludes, runtime_hooks, cipher, ..., module_collection_mode, optimize`，末尾接 `**_kwargs`。于是 `collect_*` 落进 `**_kwargs` 被**静默丢弃**，既不收集、也不报错。这是"构建成功却少文件"这类静默缺陷的元凶。
+
+**根因 2（同源坑）**：helper 函数本体没错，但 `collect_*` 在 spec 执行时按**构建解释器当前 `sys.path`** 解析包；仅靠 `Analysis(pathex=[...])` 救不了它——`pathex` 只对后续 Analysis 生效，collect 调用发生在 spec 顶部、`pathex` 还没生效时，包便"不可发现"→只警告 `skipping data collection ... not a package` 后返回空列表，症状与 kwargs 吞没完全一致。两种正确处理二选一：
+
+- 在 spec 顶部、collect 调用**之前**执行 `sys.path.insert(0, 包源码根/父目录)`；
+- 或把被打包包 `pip install` 进构建 venv（editable 安装的 `.pth` 本就把源码放上 `sys.path`，此步可省）。
+
+判定收集是否真的生效：**看 `_internal/<包>/` 下实际文件计数，不要只看 exit code**。
+
+**正确形态**（helper 函数 → 显式参数）：
+```python
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, collect_all
+
+a = Analysis(
+    ['src/main.py'],
+    datas=collect_data_files('pkg'),              # 非 .py 资源（模板/图标/JSON/前端 dist 等）
+    hiddenimports=collect_submodules('pkg'),      # 全部子模块（懒加载/按名 import）
+    # 若某包既要数据又要二进制又要子模块，用 collect_all：
+    # datas + hiddenimports + binaries 三者一并收集
+)
+```
+`collect_data_files(pkg)` 返回 `[(src, dest)]` 元组列表（直接喂 `datas=`）；`collect_submodules(pkg)` 返回子模块名列表（直接喂 `hiddenimports=`）；`collect_all(pkg)` 返回四元组 `(hiddenimports, binaries, datas, dependencies)`。
+
+> 判别"要不要 `collect_data_files`"：凡运行时从磁盘按路径读、而非 `import` 的（JSON 配置、`web/dist` 前端、`locales/*.json`、`skills/*.md`、图标），都要 `datas=collect_data_files(...)`；只靠 `import` 能拿到的模块/子模块才用 `hiddenimports=collect_submodules(...)`。二者常**同时**需要。
+
+**禁用 UPX**：CLI 用 `--noupx`，`.spec` 内用 `EXE(..., upx=False)`（本技能默认，理由见 `02-mode-selection`；UPX 的启用与优化不在本技能范围）。
+
+**可与 `.spec` 同用的合法 CLI flag（官方文档确认）**：`--noconfirm`、`--clean`、`--workpath`、`--distpath`、`--log-level`。
+
+**正确做法**：用 `.spec` 驱动构建时，命令行只保留上面这些进程级选项和 `<spec文件>`；`onefile` / `console` / 数据与隐藏依赖的收集**全部写进 spec**。收集一律用上节 helper 函数（`datas=collect_data_files` / `hiddenimports=collect_submodules`），**绝不**把 `collect_*` 当 `Analysis` 的 kwargs。单文件（onefile）与目录（onedir）的 spec 骨架不同——**带 `COLLECT` 的是 onedir（本技能默认）**，没有 `COLLECT` 的是 onefile（用户明确要单文件时用）：
 
 ```python
 # xxx.spec —— onedir（本技能默认）
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 a = Analysis(['src/main.py'],
-             hiddenimports=['<按需的模块>'],
-             collect_submodules=['<按需的包>'])
+             hiddenimports=collect_submodules('<按需的包>'),
+             datas=collect_data_files('<按需的包>'))
 pyz = PYZ(a.pure, a.zipped_data)
 exe = EXE(pyz, a.scripts, exclude_binaries=True, name='MyApp', console=True, upx=False)
 coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas, name='MyApp')   # onedir 有 COLLECT
@@ -91,13 +129,16 @@ coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas, name='MyApp')   # onedir �
 
 ```python
 # xxx.spec —— onefile（用户明确要单文件时；无 COLLECT，EXE 直接吃全部产物）
-a = Analysis(['src/main.py'], hiddenimports=['<按需的模块>'])
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+a = Analysis(['src/main.py'],
+             hiddenimports=collect_submodules('<按需的包>'),
+             datas=collect_data_files('<按需的包>'))
 pyz = PYZ(a.pure, a.zipped_data)
 exe = EXE(pyz, a.scripts, a.binaries, a.zipfiles, a.datas,
           name='MyApp', console=True, upx=False)
 ```
 
-> 本技能默认走 CLI 直调（`scripts/build_windows_exe.py` / `.ps1`，不传 `.spec`）；本条仅在切换到 spec 文件驱动构建时适用。裸 `.spec` 构建在 PyInstaller 6.21.0 已实测可正常产出 EXE。
+> 本技能默认走 CLI 直调（`scripts/build_windows_exe.py` / `.ps1`，不传 `.spec`）；本条仅在切换到 spec 文件驱动构建时适用。裸 `.spec` 构建在本技能 pin 的 PyInstaller 6.22.3 已实测可正常产出 EXE，**且上文的 helper 写法（`datas=`/`hiddenimports=`）已在本机 6.22.3 实测：数据文件（locales、web/dist）与全部子模块确实进入 `_internal/`，启动后健康端点返回 200**。
 
 ---
 
@@ -116,7 +157,8 @@ a = Analysis(
         'test',
         'pydoc',
     ],
-    # 其余参数（hiddenimports / collect_* / datas 等）按项目需要补充
+    # 其余参数（hiddenimports / datas / binaries 等）按项目需要补充；
+    # 收集一律走 helper：hiddenimports=collect_submodules(...)、datas=collect_data_files(...)
 )
 ```
 
@@ -128,7 +170,7 @@ a = Analysis(
 | `wheel` | 同上，间接依赖 `setuptools` 的包会报 `PackageNotFoundError` |
 | `setuptools` | 大量第三方包（含 pkg_resources）无法工作 |
 
-不要把 `inspect`、`email`、`http.server` 放入排除清单：FastHTML/uvicorn/pydantic 等运行时代码会导入它们，排除后构建看似成功、应用启动即崩溃。`tkinter` 只在确认项目与依赖都不引用时排除。
+不要把 `inspect`、`email`、`http.server` 放入排除清单：Web 框架/ASGI 服务器/pydantic 等运行时代码会导入它们，排除后构建看似成功、应用启动即崩溃。`tkinter` 只在确认项目与依赖都不引用时排除。
 
 ### 命令行 --exclude-module 写法
 
@@ -146,7 +188,7 @@ python -m PyInstaller --onedir --noupx --console `
 | `unittest` | ~1.5 MB | 生产应用不导入测试框架；部分库在顶层 `import unittest` 时排除无效（依赖图会拉回） |
 | `test` | ~5 MB | 标准库测试套件未被引用时 |
 | `pydoc` | ~0.5 MB | 文档生成未被引用时 |
-| `tkinter` | ~3 MB | 纯 Web/pywebview 应用且依赖未间接引用时 |
+| `tkinter` | ~3 MB | 纯 Web/WebView 壳应用且依赖未间接引用时 |
 
 ---
 
@@ -154,7 +196,7 @@ python -m PyInstaller --onedir --noupx --console `
 
 ## `--exclude-module` 的有效性边界
 
-`--exclude-module` 并非万能瘦身工具，受依赖图约束：**仅当被排除模块不被任何已打包模块间接引用时才有效**。若 A（已打包）`import B`，即使 `--exclude-module B` 仍会被强制收集。有效排除示例：`unittest`/`pydoc`/`test`（标准库测试工具，几乎无运行时引用）；`tkinter` 若被 GUI 库间接引用则静默无效。验证：对比加/不加的体积，不变即无效。**体积优化顺序**：① 最小 venv（最有效）→ ② 仅排除确认无间接依赖者 → ③ `--noupx` → ④ 裁剪 collect 范围。切勿依赖 exclude 做主要优化。
+`--exclude-module` 并非万能瘦身工具，受依赖图约束：**仅当被排除模块不被任何已打包模块间接引用时才有效**。若 A（已打包）`import B`，即使 `--exclude-module B` 仍会被强制收集。有效排除示例：`unittest`/`pydoc`/`test`（标准库测试工具，几乎无运行时引用）；`tkinter` 若被 GUI 库间接引用则静默无效。验证：对比加/不带该排除项的体积，不变即无效。**体积优化顺序**：① 最小 venv（最有效）→ ② 仅排除确认无间接依赖者 → ③ 裁剪 collect 范围。切勿依赖 exclude 做主要优化。（`--noupx` 不属于体积优化项：它禁用的是 UPX 压缩，实为**反向**影响体积，目的仅是消误报。）
 
 ## CDN 资源与打包
 

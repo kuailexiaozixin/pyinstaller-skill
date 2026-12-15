@@ -1,4 +1,4 @@
-﻿# 产物冒烟测试与交付验证
+# 产物冒烟测试与交付验证
 
 
 ---
@@ -14,7 +14,7 @@
 
 1. 确认 EXE 在目标环境中能成功加载所有依赖，10 秒内未崩溃
 2. 验证 HTTP 服务端口可达（返回 200）
-3. 验证桌面窗口句柄存在（pywebview 窗口已创建）
+3. 验证桌面窗口句柄存在（GUI 应用）
 4. 支持无头环境（CI/CD）和桌面环境两种模式
 
 ---
@@ -30,7 +30,7 @@
 支持三种验证层级：
   1. 进程存活验证（基础）
   2. HTTP 200 验证（Web 应用）
-  3. 窗口句柄检测（pywebview 桌面应用）
+  3. 窗口句柄检测（GUI 桌面应用）
 
 兼容 CI/CD 无头环境和桌面环境。
 """
@@ -45,9 +45,10 @@ import urllib.error
 from pathlib import Path
 
 # ── 配置 ──────────────────────────────────────────────
-EXE_PATH = Path("dist/MyApp.exe")
+# 以下三项是占位示例，粘进项目必须替换为真实值，否则冒烟会在错误端口空等到超时报 FAIL
+EXE_PATH = Path("dist/MyApp.exe")   # ← 改成本项目 onedir/onefile 产物的真实路径
 WAIT_SECONDS = 10          # 最长等待时间
-HTTP_PORT = 51888          # Web 服务端口
+HTTP_PORT = 51888          # Web 服务端口 ← 改成你的真实服务端口
 HTTP_CHECK = True          # 是否验证 HTTP 200
 WINDOW_CHECK = False       # 是否验证窗口句柄（桌面环境）
 CHECK_URL = f"http://127.0.0.1:{HTTP_PORT}/"
@@ -74,7 +75,7 @@ def check_http(url: str, timeout: int = 5) -> bool:
         return False
 
 
-def check_window(title_keyword: str = "pywebview") -> bool:
+def check_window(title_keyword: str = "MyApp") -> bool:
     """检查是否存在指定标题关键词的窗口（仅桌面环境）。"""
     try:
         import win32gui
@@ -103,8 +104,13 @@ def check_window(title_keyword: str = "pywebview") -> bool:
 
 def run_smoke_test() -> bool:
     """执行冒烟测试全流程。"""
+    # —— 启动即校验：模板占位符未替换时不要启动进程再轮询到超时 ——
     if not EXE_PATH.exists():
-        logger.error(f"可执行文件不存在: {EXE_PATH}")
+        logger.error(f"[FAIL] 可执行文件不存在: {EXE_PATH}（占位符未替换或产物未生成；改本文件 EXE_PATH 后再跑）")
+        return False
+    if HTTP_PORT == 51888 and os.environ.get("SMOKE_ALLOW_PLACEHOLDER_PORT") != "1":
+        logger.error("[FAIL] HTTP_PORT 仍是占位符 51888；请改为应用真实端口（或用 --port 覆盖）。"
+                     "如真实端口恰为 51888，设 SMOKE_ALLOW_PLACEHOLDER_PORT=1 放行。")
         return False
 
     logger.info(f"启动 EXE: {EXE_PATH}")
@@ -194,13 +200,12 @@ def run_smoke_test() -> bool:
             pass
 
 
-def main():
-    success = run_smoke_test()
-    sys.exit(0 if success else 1)
+# ──────────────────────────────────────────────
 
+# 入口统一收敛到下方「单一 main()」章节的参数化版本
+# （--exe / --port / --no-window-check + 环境变量覆盖），
+# 此处不再另设简单 main()，避免两份 main() 在同一文件内互相覆盖。
 
-if __name__ == "__main__":
-    main()
 ```
 
 ---
@@ -210,8 +215,8 @@ if __name__ == "__main__":
 ### 无头环境适配
 
 在 CI/CD（如 GitHub Actions、GitLab CI）中运行冒烟测试时，无桌面环境应跳过窗口检测。
-本页内联脚本已支持无头检测：在 `main()` 中读取环境变量 `SMOKE_NO_WINDOW_CHECK=1`
-或命令行 `--no-window-check` 后置 `WINDOW_CHECK=False`：
+**唯一的入口是下节参数化 `main()`**（上方简单版 `main()` 已删除，避免同文件内两份 main 互相覆盖）：它读取环境变量 `SMOKE_NO_WINDOW_CHECK=1`
+或命令行 `--no-window-check` 后置 `WINDOW_CHECK=False`，并支持 `--exe` / `--port` 覆盖模块级默认值：
 
 ```python
 import argparse, os
@@ -289,7 +294,7 @@ stage('Smoke Test') {
 |------|---------|---------|
 | 进程启动后立即退出 | 缺少 DLL / 导入失败 | 检查 DLL 诊断 + hidden-imports |
 | HTTP 服务未就绪 | uvicorn 启动失败 / 端口冲突 | 确认 `reload=False`，换端口 |
-| 窗口未创建 | pywebview 初始化失败 | 检查 clr 是否在 hidden-imports 中 |
+| 窗口未创建 | 桌面壳初始化失败 | 检查壳平台后端是否在 hidden-imports 中（如 `clr`/`webview.platforms.*`，WebView 壳应用常见缺口） |
 | 进程挂起无响应 | 死锁或文件句柄泄漏 | 减少 WAIT_SECONDS，检查日志 |
 | `ModuleNotFoundError` | PyInstaller 漏扫 | 添加 `--hidden-import` |
 
@@ -339,6 +344,15 @@ stage('Smoke Test') {
 
 ## 冒烟测试必须验证「业务健康端点」（防假绿）
 
+**"安装器自身"也要冒烟（exit 0 ≠ 成功）**：构建脚本/安装器退出码 0 不代表装好了——依赖树没装全、入口 shim 没生成、内置 Python 没有 pip 都会 exit 0 却跑不起来。安装器自身的验收必须做到：
+
+1. **验 import 目标模块**：用安装出来的解释器执行 `import <应用主包>`，并 `importlib.metadata.version('<包名>')` 拿元数据（仅查目录/文件存在是不够的，缺依赖时目录在、import 炸）。
+2. **验产物形态**：主 EXE/启动器存在；不该存在的东西不存在（如"只要 WebUI"时 `site-packages/<包>/tui` 必须没有）。
+3. **验主端口可达**：以最终用户的方式启动双击等价路径（无参数/双击/shortcut），轮询业务主端口 200；内部健康端点或子进程健康端口**不能替代**主端口判据。
+4. **验卸载**：静默卸载后安装目录与注册表登记都空，且卸载前能正确停掉守护子进程（否则"删除失败"残留 50+ 文件）。
+
+把这四条作为交付阻断项：任一不过，不出包。
+
 原冒烟测试只查 **HTTP 200 + 窗口进程**。这对"HTTP 服务正常、但后台业务子进程崩溃"的场景是**假绿**（见上节）。
 
 **规则**：若应用有后台业务子进程（网关、工作进程等），必须让冒烟测试验证其**业务健康端点**，任一不可达即 `exit 1` 阻断交付：
@@ -348,6 +362,8 @@ stage('Smoke Test') {
 - 脚本在 HTTP 200 + 窗口就绪**后**，逐个轮询端点（默认 45s 超时 / 个），全部 200 才算通过；否则 `FAIL` + `exit 1`。
 
 > 若被打包应用已有自己的健康检查轮询逻辑，直接复用其端点地址，不要另造一个。
+
+**网关/daemon 型应用的补充判据**：内部健康端点常在**另一个端口**上，它 200 只证明子进程活着，不证明用户端口能用——典型故障：内部 health 通着，但对外主端口（WebSocket/HTTP 服务）根本没起来（插件发现探盘失败被静默吞掉），此时冒烟若只探 health 就假绿放行。故对此类应用，冒烟**必须同时验证对外主端口**（浏览器/客户端真正连的那个端口）返回 200，内部健康端点只能作附加项，不能替代主端口判据。
 
 ---
 

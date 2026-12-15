@@ -84,3 +84,75 @@ pip install -r requirements-build.txt
 - **默认口径**："必须最小 venv" = `python -m venv .venv`，只装真实运行时依赖（不混装 pytest/构建工具）。
 - **体积优化变体**：用独立 `.build-venv` 只装框架 + PyInstaller，打包完即删，把体积从膨胀态压到最小。这是**可选优化**，非额外硬性要求。
 - 二者都满足"最小 venv 打包"——只要环境干净（无无关大包如 torch/scipy）。
+
+---
+
+
+---
+
+## 依赖安装：pip 与 uv 双路线
+
+两种安装路线都可用：**默认 pip**（兼容性最广、零额外依赖），**uv 为可选路线**（解析与下载更快、在某些受限网络下更稳）。下文两节分别给出用法与纪律；选定一种即可，不必混用。
+
+`uv`（Rust 实现的 Python 包管理器）可作为 pip 的替代，用于构建 venv 与装依赖。**它是可选增强，不是必需步骤**——pip 能满足全部场景；当 pip 在目标网络下不可用、或需要它的解析速度时再引入。
+
+## 为什么有时需要它
+
+- **网络受限环境**：pip 直连官方源可能被 TLS 指纹拦截（表现为 403 Forbidden）或断流重试耗尽；uv 的另一个 HTTP 栈常能连通国内镜像。
+- **速度**：解析与大依赖树安装通常快数倍，适合"每次全新构建"的流水线。
+
+## 基本用法（在已有 venv 里用 uv，装到指定解释器）
+
+```bash
+# 指向某个 venv 的解释器装包（venv 仍由 python -m venv 创建）
+uv pip install --python <venv>/Scripts/python.exe \
+    --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
+    <pkg>
+```
+
+```bash
+# uv 自己建 venv 并装包（一步）
+uv venv --python 3.13 .build-venv
+uv pip install --python .build-venv/Scripts/python.exe <pkg>
+```
+
+```bash
+# 从 lockfile 精确复现（CI 推荐）
+uv pip sync --python .build-venv/Scripts/python.exe requirements.txt
+```
+
+## 在 PyInstaller 工作流里的位置
+
+uv 只替代 venv 创建与装依赖两步；**构建仍是 `python -m PyInstaller`**，在 uv 准备好的那个 venv 解释器上执行：
+
+```bash
+uv venv --python 3.13 .build-venv
+uv pip install --python .build-venv/Scripts/python.exe <你的应用实际依赖> pyinstaller
+.build-venv/Scripts/python.exe -m PyInstaller --clean --noconfirm main.py
+```
+
+## 纪律
+
+- **uv 装不进"缺失的原生运行时"**（如 embeddable Python 没有 pip/venv/CA bundle 时，先补齐再谈快；见 11 §5 的 embeddable 清单）。
+- 国内镜像优先（清华/阿里/中科大/bfsu），官方源作为最后兜底；**具体可用性随网络环境变化，用前先探活**。
+- uv 的 `--index-url`/`--extra-index-url` 语义与 pip 相同；`--python` 指定目标解释器，不会自己再建环境（除非显式 `uv venv`）。
+- CI 上用 `astral-sh/setup-uv` 官方 action；或下载单文件二进制（约 15–22MB）随仓库分发——**注意这会加大构建资产**，除非网络真的需要，否则不必捆绑。
+
+---
+
+## 打包前目标应用审计：先给应用"拍照"（运行契约清单）
+
+**上面的检查全是"构建机够不够干净"。冻结前还必须在源码（venv）模式下把目标应用完整跑通一遍，把它的运行契约录下来**——冻结态所有坑（端口占、子进程起不来、通道消失、卸载删不掉）都是契约里某一项没录到。清单（每项落盘成一行笔记再动手）：
+
+| # | 契约项 | 怎么录 | 冻结后果 |
+|---|--------|--------|----------|
+| 1 | **默认端口 + 占用者** | 起服务看日志打印的端口；`Get-NetTCPConnection -LocalPort <p> -State Listen` 查 OwningProcess | 入口要探端口回退（见 `11-frozen-gateway.md` §6 / `12-double-click-survival.md`）；容器软件等常驻 8765/3000 这类端口在用户机上最常见 |
+| 2 | **配置/数据落点** | 看启动日志的 Config/Logs 行；看 CWD 与用户家目录新增了什么 | 决定卸载该删什么、不该删什么；落 {app} 会被 `[UninstallDelete]` 连删（见 09 警告） |
+| 3 | **子进程派生方式** | grep `sys.executable` + `"-m"` | `[exe, -m, pkg, ...]` 冻结态需入口翻译（见 11 §2） |
+| 4 | **插件/通道发现机制** | grep `importlib.resources`、`import_module("..." + name)` | 探盘型发现 → `module_collection_mode=pyz+py`（见 11 §3） |
+| 5 | **安装源差异（wheel vs 源码）** | diff PyPI wheel 的 site-packages 清单与 editable 源码目录 | 有些运行时资产只在 wheel 里、不进 git（如原生 TUI 二进制），或仓库里有 gitignored 构建产物（如 WebUI `dist/` 需先在源码树里存在）；缺哪样冻哪样**运行时才炸**，先核对别临场补 |
+| 6 | **首轮交互确认** | 首次启动看是否有 `[Y/n]` 提示 | 冻结入口要自动应答（`--yes` 类参数），双击无终端场景不能卡死 |
+| 7 | **卸载时的在跑进程** | 装好启动后跑一次卸载 | detached 子进程锁文件 → 卸载前必须先停（见 09 `[Code]` 钩子） |
+| 8 | **源码树卫生** | `find . -name __pycache__` 后清 | `__pycache__`（本次实测 45 个目录、约 2.4MB）在 collect 时会被扫进包，构建前先清 |
+
+> 录契约用源码 venv 版即可（不要等冻结版）：venv 版起不来的问题先解决，冻结版只该复制这个契约、不要新增行为差异。

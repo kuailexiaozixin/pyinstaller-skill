@@ -46,7 +46,7 @@ VSVersionInfo(
           StringStruct('ProductName', 'MyApp'),
           StringStruct('ProductVersion', '1.0.0')])
       ]),
-    VarFileInfo([VarStruct('Translation', 1033, 1200)])
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
 )
 ```
@@ -56,28 +56,48 @@ VSVersionInfo(
 | 字段 | 说明 | 示例 |
 |------|------|------|
 | `CompanyName` | 公司名称 | `My Company` |
-| `FileDescription` | 文件描述（用户看到的程序名） | `Financial Analyzer` |
+| `FileDescription` | 文件描述（用户看到的程序名） | `My Application` |
 | `FileVersion` | 文件版本号 | `1.0.0` |
-| `InternalName` | 内部名称 | `FinancialAnalyzer` |
+| `InternalName` | 内部名称 | `MyApplication` |
 | `LegalCopyright` | 版权声明 | `Copyright 2025 My Company` |
-| `OriginalFilename` | 原始文件名（含 .exe） | `FinancialAnalyzer.exe` |
-| `ProductName` | 产品名称 | `Financial Analyzer` |
+| `OriginalFilename` | 原始文件名（含 .exe） | `MyApplication.exe` |
+| `ProductName` | 产品名称 | `My Application` |
 | `ProductVersion` | 产品版本号 | `1.0.0` |
 
-### 生成工具
+### 工具路径纠正（重要）
 
-使用 PyInstaller 自带的工具生成模板：
+本技能 pin 的 PyInstaller 6.22.3 里，版本信息工具在 **`PyInstaller.utils.cliutils`**（注意是 `cliutils`，**没有** `utils.cli` 这个模块）：
+
+| 工具 | 模块 | 作用 |
+|------|------|------|
+| `grab_version` | `PyInstaller.utils.cliutils.grab_version` | **从已有 EXE 提取**版本资源，打印/写出 `VSVersionInfo` 文本 |
+| `set_version` | `PyInstaller.utils.cliutils.set_version` | 把 `.txt` 版本信息**写进**某个 EXE 的版本资源 |
+
+> ⚠️ 历史文档里的 grab_version 调用（路径 PyInstaller.utils.cli + 无参重定向）是**错的**：`utils.cli` 模块不存在（会 `ModuleNotFoundError`），且 `grab_version` 需要一个 EXE 位置参数、语义是"从 EXE 提取"，不能凭空生成空白模板。
+
+### 生成模板
+
+**没有现成的"生成空白模板"工具。** 模板有两种可靠来源：
 
 ```bash
-python -m PyInstaller.utils.cli.grab_version > version_info.txt
+# 方式 A（推荐）：从一个已知好的 EXE 提取并落成模板文件
+python -m PyInstaller.utils.cliutils.grab_version existing_app.exe version_info.txt
 ```
-
-然后用文本编辑器修改字段值。也可以从已有的 EXE 提取：
 
 ```bash
-# 从一个已知好的 EXE 提取版本信息模板
-python -m PyInstaller.utils.cli.grab_version existing_app.exe
+# 方式 B：手工照上面「格式说明」的 VSVersionInfo 块写 version_info.txt
 ```
+
+注意 `VarStruct` 的第二个参数是 **列表**（`[1033, 1200]` 是「语言 1033 + 代码页 1200」）：
+
+```python
+VarFileInfo([VarStruct('Translation', [1033, 1200])])
+```
+
+写成裸的 `VarStruct('Translation', 1033, 1200)` 会在反序列化时报
+`TypeError: VarStruct.__init__() takes from 1 to 3 positional arguments but 4 were given`——这是 05 旧版模板里的已知错误，务必用列表形。
+
+然后文本编辑器修改字段值，注入方式不变（见下「注入方式」）。
 
 ### 注入方式
 

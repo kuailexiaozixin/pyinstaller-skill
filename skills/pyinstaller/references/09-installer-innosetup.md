@@ -70,8 +70,36 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 [Files]
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; ⚠️ {app}\* 会把安装目录内【一切】删掉——若应用把可写数据（DB/日志/下载）
+; 放 EXE 同级（本技能 06 节默认策略），卸载即连用户数据一起删。
+; 数据应放 %APPDATA%/{App}（见 06 节），或在此排除保留目录：
+; Type: files; Name: "{app}\userdata\*"   配合 [UninstallDelete] 的排除写法
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\*"   ; 干净卸载（安装创建的依赖一并清除）
+
+; 有常驻子进程（网关/守护进程）的应用：卸载前先停，否则运行中文件被锁、
+; 卸载器报「删除失败」并把残留留在 {app}。标准做法是用 [Code] 的
+; UninstallPrepareFileClose 钩子——Inno 在删除每个文件【之前】都会调它。
+;
+; ⚠️ 该钩子按文件逐个触发，停进程+等待必须只做一次：用模块级标志位守卫，
+; 否则 Sleep 会随文件数线性重复（上千文件的包会卡死卸载）。
+; ⚠️ 下方是 Inno 7 的三参签名；Inno 6 用两参（去掉 UsesAlwaysInstallElevated）。
+[Code]
+var
+  AppStoppedOnce: Boolean;
+procedure UninstallPrepareFileClose(FileName: String;
+  var CanSkipIfFileNotFound: Boolean;
+  var UsesAlwaysInstallElevated: Boolean);
+var
+  ResultCode: Integer;
+begin
+  if AppStoppedOnce then
+    Exit;
+  // 按项目实际替换 MyApp.exe（及子进程名）：停业务进程并等它退出
+  Exec('taskkill', '/F /IM MyApp.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1500);
+  AppStoppedOnce := True;
+end;
 
 [Icons]
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
@@ -101,10 +129,11 @@ GUI：`Inno Setup Compiler` 打开 `.iss` → `Compile`。命令行（ISCC.exe �
 
 **参数随版本变，别混用**（实测）：7.x 用 `--quiet-progress`/`-qp`、`--output-dir=<路径>`/`-o<路径>`、`--output-filename`/`-f`；6.x 用 `/Qp`、`/O<路径>`。把 6 的 `/Qp` 传给 7 会报 `You may not specify more than one script filename`（被当成脚本名）。输出目录/文件名建议直接写在 `.iss` 的 `OutputDir`/`OutputBaseFilename`，命令行只留 `-qp installer.iss` 最稳。退出码 `0` 成功、`1` 初始化失败、`4` 安装过程致命错误、`7/8` 前置判定无法继续——非 0 先看编译输出，装到目标机失败再看安装器日志（安装命令加 `/LOG="路径"`）。
 
-## 6. 校验安装包
+## 6. 校验安装包（含"安装器自身"冒烟）
 
 - EXE 的 MZ 头（前两字节 `MZ`）+ 文件大小阈值，排除"生成失败但留空壳"；
-- 在目标机实测：安装→双击启动→首页与业务健康端点 HTTP 200→退出端口释放→卸载无残留（见 [冒烟测试](08-smoke-test.md)）。一定要在**目标系统**上验，不是构建机代测。
+- **安装器自身也必须冒烟——静默安装 exit 0 **不等于**装好了**（依赖树没装全、入口 shim 没生成都会 exit 0 却跑不起来）。四条阻断项见 [冒烟测试](08-smoke-test.md) 末节：① 用装出来的解释器 `import` 应用主包 + `importlib.metadata.version()`；② 产物形态自检（该在的在、不该在的不在，如"只有 WebUI"时 TUI 目录必须不存在）；③ 无参数/双击等价启动，验**业务主端口** 200（内部健康端点不能替代）；④ 静默卸载后目录与注册表都空、守护子进程已被正确停掉。
+- 一定要在**目标系统**上验，不是构建机代测。
 
 ## 7. 误报与签名
 

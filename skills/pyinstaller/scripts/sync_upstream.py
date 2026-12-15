@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """pyinstaller 上游源码快照同步机制（台账式，本地不留 .git）。
 
-设计范式对齐 skill-upstream-sync（VBA/xlwings、fastapi、fasthtml-desktop）：
+设计范式对齐同类上游快照同步技能（manifest 台账 + release tag pin 模式）：
   * manifest.json 是唯一台账：一个 git 源，pin 到最新 release tag 的 commit SHA。
   * latest release tag 由 gh api releases/latest 发现；tag -> commit SHA 后锁定。
   * 同步严格三段式，绝不整仓下载后再裁剪（省流量）：

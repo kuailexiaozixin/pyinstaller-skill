@@ -7,6 +7,8 @@ param(
     [string]$ProjectDir,           # 项目根目录（含 src/pyproject.toml）
     [Parameter(Mandatory=$true)]
     [string]$AppName,              # EXE 名称
+    [ValidateSet("onedir", "onefile")]
+    [string]$Mode = "onedir",      # 默认 onedir（本技能立场：onedir + Inno Setup 安装包）；onefile 仅用户明确要求单文件时
     [string]$EntryPoint = "src/main.py",  # 入口文件
     [string]$BuildVenv,            # 可选：独立打包 venv 的 python.exe（默认用 .venv）
     [string[]]$ExtraHiddenImports = @(),  # 项目特有隐藏导入（如第三方常驻网关模块）
@@ -64,7 +66,7 @@ Write-Log "INFO" "Python 环境：$venvPython"
 if ($ProjectDir -match ' ') {
     Write-Log "WARN" "项目路径含空格！--add-data 在 Git Bash 中可能静默失效"
     Write-Log "INFO" "建议：在 PowerShell 中直接运行 build_windows_exe.ps1"
-    Write-Log "INFO" "      或用 Python subprocess 调用 PyInstaller（见 references/path-and-meta.md）"
+    Write-Log "INFO" "      或用 Python subprocess 调用 PyInstaller（见 references/06-runtime-paths.md）"
 }
 
 # 2. 依赖检查
@@ -190,17 +192,19 @@ Get-ChildItem $ProjectDir -Filter "*.spec" | ForEach-Object {
 # 4. 打包
 Write-Log "INFO" "开始打包..."
 
-# 铁律检查：禁止 --onedir 模式
-if ($Env:PYINSTALLER_MODE -and $Env:PYINSTALLER_MODE -eq "onedir") {
-    Write-Log "FAIL" "禁止使用 --onedir 模式！本构建驱动仅支持默认的 --onefile 单文件模式"
-    Write-Log "INFO" "设置环境变量 PYINSTALLER_MODE=onefile 或取消设置后重试"
-    exit 1
+# 模式：$Mode 默认 onedir（本技能立场：onedir 散文件夹 → Inno Setup 安装包）；
+# 仅用户明确要求单文件时用 -Mode onefile。旧的「禁止 onedir」硬编码已移除
+# （见 references/03-build-commands.md 铁律 #1：默认 --onedir）。
+if ($Mode -eq "onedir") {
+    $modeFlag = "--onedir"
+} else {
+    $modeFlag = "--onefile"
 }
 
 $entryPath = Join-Path $ProjectDir $EntryPoint
 
 $pyinstallerArgs = @(
-    "--onefile",  # 强制单文件模式，禁止改为 --onedir
+    $modeFlag,   # 由 -Mode 决定：onedir（默认）或 onefile
     "--console",
     "--noupx",    # 规则#8：禁用 UPX，回避杀毒误报
     "--noconfirm", # 防御：dist 已存在（如 -NoCleanup 重跑）时避免 PyInstaller 交互式询问导致挂起
@@ -272,15 +276,20 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-$exePath = Join-Path $ProjectDir "dist\$AppName.exe"
+# 产物路径按模式取：onedir = dist\<App>\<App>.exe（+ 同目录 _internal/）；onefile = dist\<App>.exe
+if ($Mode -eq "onedir") {
+    $exePath = Join-Path $ProjectDir "dist\$AppName\$AppName.exe"
+} else {
+    $exePath = Join-Path $ProjectDir "dist\$AppName.exe"
+}
 if (-not (Test-Path $exePath)) {
-    Write-Log "FAIL" "未找到打包产物：$exePath"
+    Write-Log "FAIL" "未找到打包产物：$exePath（模式 $Mode）"
     exit 1
 }
 
 $sizeBytes = (Get-Item $exePath).Length
 $sizeMB = [math]::Round($sizeBytes / 1MB, 1)
-Write-Log "OK" "打包完成：$exePath ($sizeMB MB)"
+Write-Log "OK" "打包完成：$exePath ($sizeMB MB, 模式 $Mode)"
 
 # 5. 冒烟测试
 if (-not $SkipSmokeTest) {

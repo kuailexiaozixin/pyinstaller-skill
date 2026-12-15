@@ -96,13 +96,11 @@ print("[INFO] 解压完成，正在初始化服务...")
 
 > 归因校准：标准 PyInstaller 的 onefile/onedir 误报率无显著差异，主因是 UPX 压缩、未签名、默认 bootloader 签名；重编译 bootloader 可显著降误报。onedir 的优势在启动快/易排错，不在误报。
 
-### 1. 启用 UPX 压缩
+### 1. UPX 压缩导致的误报
 
-**原因**：UPX 压缩后的文件常被杀毒软件标记为可疑（特征码匹配）。
+**现象**：杀毒软件把产物标记为可疑（特征码匹配）。
 
-**对策**：
-- **严禁启用 UPX**：在命令或 `.spec` 中设置 `upx=False`
-- 已在 [03-build-commands.md#打包铁律](03-build-commands.md#打包铁律（默认取舍，onedir-立场）) 中强制规定
+**对策**：本技能默认禁用 UPX（`--noupx` / `EXE(..., upx=False)`），重编即可排除该诱因；若曾手动启用过 UPX，按默认禁用重新打包。
 
 ### 2. 程序未签名
 

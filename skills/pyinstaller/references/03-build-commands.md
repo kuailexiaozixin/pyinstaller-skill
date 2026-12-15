@@ -1,4 +1,4 @@
-﻿# 打包命令、参数与构建驱动
+# 打包命令、参数与构建驱动
 
 
 ---
@@ -16,7 +16,7 @@ python -m PyInstaller --onedir --clean --noconfirm \
 ```
 
 - `--onedir`：**本技能默认**（散文件夹，再由 Inno Setup 做成安装包）；用户明确要单文件时改 `--onefile`。
-- `--noupx`：禁用 UPX 压缩、回避杀软误报（**必加**；`.spec` 内用 `EXE(..., upx=False)`）。
+- `--noupx`：**必加**——默认关闭 UPX 压缩以回避杀软误报（`.spec` 内用 `EXE(..., upx=False)`）；本技能不讨论启用 UPX。
 - `--console`：Web 桌面应用保留终端看启动日志；纯 GUI 用户程序可 `--windowed`（但 stdout 为 None、排障困难）。
 - `--clean --noconfirm --distpath --workpath`：构建驱动常用清理与路径选项。
 - `--hidden-import <模块>`：函数内懒加载模块静态分析抓不到，需显式声明；也可写进 `src/pyinstaller_hidden_imports.txt` 由构建脚本读取。
@@ -34,35 +34,26 @@ python -m PyInstaller --onedir --clean --noconfirm \
 | PowerShell（`scripts/build_windows_exe.ps1`） | Windows 交互构建、需自动定位系统 DLL |
 | Git Bash 薄包装（`scripts/build_windows_exe.sh`） | 已用 bash 的场景转发到 .ps1 |
 
-> 说明：随附 `scripts/` 下的构建驱动是特定实证栈（FastHTML+pywebview）的参考实现，其头部注释沿用当时的 `--onefile` 默认；本技能当前立场是 `--onedir` + Inno Setup 安装包（见 `02-mode-selection`）。使用脚本时按需把参数改为 onedir，或据此自行改写。
+> 说明：随附 `scripts/` 下的构建驱动已与主线对齐（`.py`/`.ps1` 均支持 `--mode onedir|onefile`，默认 onedir），栈专属收集一律经参数传入；`--required-import` 声明的依赖才做环境检查，脚本不内置任何特定栈。
 
-### 栈示例传参（FastHTML + 桌面壳）
+### 栈专属传参（通用方法）
 
-通用驱动默认不内置任何框架/桌面壳收集；以 FastHTML + pywebview 栈为例，调用 `scripts/build_windows_exe.py` 时显式传入（工具名/包名自明，不指向其他技能）：
+通用驱动默认不内置任何框架/桌面壳的收集逻辑；特定栈（Web 框架、桌面壳、常驻网关等）的收集指令由项目或对应技能的打包文档给出，经参数显式传入。通用写法：
 
 ```bash
-python scripts/build_windows_exe.py --app-name MyApp --entry src/main.py \
-  --collect-submodules fasthtml --collect-all uvicorn --collect-all starlette \
-  --collect-data certifi \
-  --hidden-import clr \
-  --hidden-import webview.platforms.winforms \
-  --hidden-import webview.platforms.edgechromium \
-  --add-data "<webview 包目录>/lib;webview/lib" \
-  --required-package python-fasthtml --required-package pywebview \
-  --required-package pythonnet --required-package uvicorn
+python scripts/build_windows_exe.py --app-name MyApp --entry src/main.py   --collect-submodules <你的Web框架> --collect-all <你的ASGI服务器>   --collect-data <含数据文件的依赖>   --hidden-import <桌面壳平台后端>   --add-data "<依赖资源目录>;资源包内路径"   --required-package <项目必需包>
 ```
 
-说明：
-
-- `<webview 包目录>/lib` 先在项目 venv 内探测：`python -c "import webview,pathlib;print(pathlib.Path(webview.__file__).parent/'lib')"`；macOS 改 `webview.platforms.cocoa`、Linux 改 `webview.platforms.gtk`（含 `gi`），矩阵以本技能 `references/07` 之外的桌面壳官方说明为准。
-- PowerShell 版 `scripts/build_windows_exe.ps1` 对应参数为 `-CollectSubmodules fasthtml`、`-CollectAll uvicorn,starlette`、`-CollectData certifi`、`-HiddenImport clr,webview.platforms.winforms,...`、`-AddData`、`-AddBinary`（系统 DLL）、`-RequiredPackages`。
-- pythonnet 系统 DLL（如 `libffi-8.dll`）静态分析抓不到，经 `--add-binary` 显式传入，不自动探测。
+- 桌面壳类应用的 hidden-import（如平台后端模块）与资源目录探测，按所用壳的官方说明或项目自带打包文档；Web 框架类应用的整包收集（`--collect-all <框架>`）与懒加载 `--hidden-import`，按所用框架的官方说明。
+- PowerShell 版 `scripts/build_windows_exe.ps1` 对应参数为 `-CollectSubmodules`、`-CollectAll`、`-CollectData`、`-HiddenImport`、`-AddData`、`-AddBinary`（系统 DLL）、`-RequiredPackages`。
+- pythonnet 等运行时动态加载的系统 DLL（如 `libffi-8.dll`）静态分析抓不到，经 `--add-binary` 显式传入，不自动探测。
+- **网关/自派生子进程型应用**（应用自己 spawn `[sys.executable, "-m", pkg]` 子进程）有专门配方：入口参数翻译 shim + `module_collection_mode`，见 `references/11-frozen-gateway.md`。
 
 构建脚本纪律：type hints、禁裸 except、`subprocess` 必设 timeout、`pathlib` 处理路径、逐文件写配置、构建后强制冒烟健康端点全 200 才放行（见 `08-smoke-test`）。
 
-## 传入 `.spec` 时的参数合法性（PyInstaller 6.21.0 实测）
+## 传入 `.spec` 时的参数合法性
 
-命令传入 `.spec` 文件时，所有 makespec 选项（`--onedir`/`--onefile`/`--console`/`--hidden-import`/`--collect-*`/`--add-data`/`--noupx` 等）**一律报错拒绝**，只能保留进程级选项（`--noconfirm`/`--clean`/`--workpath`/`--distpath`/`--log-level`/`--upx-dir`/`--upx-exclude`）。收集指令必须写进 `.spec`。完整清单、onefile/onedir spec 骨架与 stdhook 覆盖法见 `04-spec-and-hooks`。
+命令传入 `.spec` 文件时，所有 makespec 选项（`--onedir`/`--onefile`/`--console`/`--hidden-import`/`--collect-*`/`--add-data`/`--noupx` 等）**一律报错拒绝**，只能保留进程级选项（`--noconfirm`/`--clean`/`--workpath`/`--distpath`/`--log-level`）。收集指令必须写进 `.spec`。完整清单、onefile/onedir spec 骨架与 stdhook 覆盖法见 `04-spec-and-hooks`。
 
 ## 常见故障
 
@@ -82,7 +73,7 @@ python scripts/build_windows_exe.py --app-name MyApp --entry src/main.py \
 3. **Web 应用 `console=True`**——用户看得到启动日志与地址。
 4. **函数内懒加载模块必须 `--hidden-import`**（项目声明文件见下）——否则打包"成功"但运行时 `ModuleNotFoundError`，冒烟 HTTP 200 仍可能是假绿（后台子进程静默崩溃）。
 5. **不要排除 pip / wheel / setuptools**——setuptools 钩子冲突会让第三方包元数据读取失败。
-6. **必须 `--noupx`**——回避杀软误报（真正的误报主因，见 `02-mode-selection`）。
+6. **必须 `--noupx`**——本技能默认禁用 UPX（杀软误报主因，见 `02-mode-selection`）；UPX 启用方式不在本技能范围。
 7. **清理旧产物前杀残留进程**——冒烟后子进程释放 EXE 句柄有竞态，下一轮覆盖可能 `PermissionError (WinError 5)`；清理前按 AppName 终止残留 + `WaitForExit` + 重试删除。
 
 ## 项目声明文件（零 fork 机制）
