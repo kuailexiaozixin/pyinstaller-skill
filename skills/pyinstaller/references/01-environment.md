@@ -102,7 +102,7 @@ pip install -r requirements-build.txt
 
 ### uv 的明确行为差异（不是"换一行命令就好"）
 
-- **不识别 `--user`，默认必须有 venv**——无 venv 时直接报错，需 `--system` 或 `--python` 显式指定；
+- **`--user` 与 venv 要求随 uv 版本变**：早期版本不识别 `--user`、要求显式 venv；较新版本已提供 `--user` 与 `--system`，且当 uv 与 Python 同目录安装时能自动定位解释器。不要凭记忆断言，用 `uv pip install --help` 当场核对这两个开关是否存在，按实测结果选；
 - **不读 pip.conf / `PIP_*` 环境变量**——用 `UV_*`、`uv.toml` 或 `pyproject.toml` 的 `[tool.uv.pip]`；
 - **默认不编译 .pyc**（首次 import 变慢；Docker 生产建议 `UV_COMPILE_BYTECODE=1`）；
 - **索引策略默认 `first-index`**——每个包只从第一个含它的索引取（防御依赖混淆）；pip 是多索引择优。要用 pip 行为须显式 `--index-strategy unsafe-best-match`，并自担依赖混淆风险；
