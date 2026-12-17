@@ -64,6 +64,23 @@ python scripts/build_windows_exe.py --app-name MyApp --entry src/main.py   --col
 | 打包后 `serve()` 卡死 | 冻结态 `reload=True` 失效 | `uvicorn.run(app, reload=False)` |
 | 静态文件 404 | 打包后路径变化 | 用冻结资源目录解析，见 `06-runtime-paths` |
 | `ModuleNotFoundError` | 懒加载/可选依赖漏收集 | 显式 `--hidden-import`，见 `04-spec-and-hooks` |
+| 双击闪退 / `0x8007007E` / DLL 报错 | 运行时动态加载的 DLL 未随 `_internal` 带上（见下表「DLL 诊断」） | 递归 + 名称通配审计 `_internal`，缺则 `--add-binary` 显式补 |
+
+**DLL 诊断（递归 + 名称通配，别只查顶层、别写死全名）**：产物里某个共享 DLL 是否收全，随 PyInstaller 版本与构建环境，落点深度与后缀都变（如 `libssl-3-x64.dll` vs CI runner 的 `libssl-3.dll`，无 `-x64` 后缀）。审计用递归 `Get-ChildItem -Recurse -Filter`（PowerShell）或 `find -name`（bash）先**枚举实际落到的文件名**再判断，不要 grep 单一写死的全名：
+
+```powershell
+# PowerShell：递归 + 通配，枚举 _internal 里某类共享 DLL 实际落到的文件名与路径
+Get-ChildItem dist\<App>\_internal -Recurse -Filter 'libssl-3*.dll' | Select-Object FullName, Length
+Get-ChildItem dist\<App>\_internal -Recurse -Filter 'libffi*.dll'   | Select-Object FullName, Length
+Get-ChildItem dist\<App>\_internal -Recurse -Filter 'ClrLoader.dll' | Select-Object FullName, Length
+```
+
+```bash
+# bash 等价：先枚举再判断（别只查 _internal/ 顶层，嵌套目录里才是命中）
+find dist/App/_internal -name 'libssl-3*.dll' -o -name 'libcrypto-3*.dll' -o -name 'libffi*.dll'
+```
+
+命中 0 条 → 该链缺失，按 `--add-binary` / `--collect-dynamic-libs` 补；命中但**后缀变体不同**（`-x64` vs 无）不算失败，只要运行机架构对得上即可。
 
 ---
 
