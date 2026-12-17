@@ -85,6 +85,19 @@ pip install -r requirements-build.txt
 - **体积优化变体**：用独立 `.build-venv` 只装框架 + PyInstaller，打包完即删，把体积从膨胀态压到最小。这是**可选优化**，非额外硬性要求。
 - 二者都满足"最小 venv 打包"——只要环境干净（无无关大包如 torch/scipy）。
 
+### 本地复现 CI：别 `pip install ./app` 触发 build-isolation（网络坑）
+
+> 仅当你**在本机复现 CI 的"克隆上游源码树 + 构建"流程**时适用；CI 走官方 PyPI 不触发此坑。
+
+**现象**：本机 `pip install <源码树目录>`（源码树直装）在 build-isolation 隔离子进程里要现拉 build backend（如 `hatchling`），报 `No matching distribution found for hatchling` / `Could not find a version`。根因有两层：① **pip 的 build-isolation 隔离子进程不继承环境变量里的镜像源**（`PIP_INDEX_URL` 只作用于顶层 pip，子进程另起炉灶走官方 PyPI）；② 本机网络直连官方 PyPI 慢/被镜像缓存干扰，子进程拉不到 build backend。
+
+**正解（本地）**：不要 `pip install <源码树目录>` 触发 build isolation——
+- 让 `.spec` 用 `pathex=[源码树根]` 直接吃**已克隆的源码树**（PyInstaller 阶段本就按 `pathex` 解析 `import`，不需要把 app 装进 venv）；
+- 只把该 app 的 **第三方依赖树** 装进 venv（从 `pyproject.toml` 的 `dependencies` 提取清单去重安装，别走 build isolation）；
+- 若必须 `pip install <源码树目录>`，则先 `pip install hatchling`（或对应 build backend）再 `--no-build-isolation`，否则隔离子进程照样缺 backend。
+
+**判定**：本地构建报 "No matching distribution"（尤其 build backend）先怀疑**网络 + build-isolation**，别先怀疑 spec 或依赖本身。
+
 ---
 
 
