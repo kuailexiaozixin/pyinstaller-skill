@@ -74,6 +74,7 @@ a = Analysis(
 
 - **卸载前必须停网关**：detached 子进程锁着 `{app}` 内文件，卸载器删不动（实测 52 个文件残留、`Removed all? No`）。用 09 节的 `[Code] UninstallPrepareFileClose` 钩子发停止信号；或文档要求用户先 `app gateway stop`。
   - **停服钩子怎么发信号——别假设 venv**：自包含 onedir 冻结产物里**没有 `venv\Scripts\python`**（解释器已被冻结进 `_internal`，装到目标机就是个 EXE），安装器钩子若去调 `{app}\venv\...\python -m ...` 是死代码，停网关永不执行 → 静默卸载残留 50+ 文件。正确做法是**调冻结 EXE 自身**：`{app}\<app>.exe -m <pkg> gateway stop`（同 EXE 也能直接 `<app>.exe gateway stop`，取决于是否带 §2 入口翻译 shim）。若子进程派生是 §2 的 `[EXE, -m, <pkg>, ...]` 自引用形态，则钩子调 `<app>.exe -m <pkg> gateway stop`，由入口 shim 把 `-m <pkg>` 前缀翻译回普通子命令再交给 `gateway`——与 §2 的翻译逻辑同源。停完再 taskkill 兜底 `taskkill /F /IM <app>.exe`。
+    - **这条兜底 taskkill 的作用域边界（何时安全、何时误伤）**：`taskkill /F /IM <app>.exe` 是**按镜像名全局匹配**，会杀掉**本机所有**同名 `<app>.exe` 进程。这在「**home-单例网关**」模型下可接受——网关由一份固定 home（`%USERPROFILE%\.<app>`）状态文件记账、全局只应有一份在跑，兜底盲杀正好清掉那个残留。但**多实例应用**（同一 EXE 允许多目录/多 home 并存、各自起一份网关）下，盲杀会**误停同机另一份实例的网关**——此时须把兜底从 `/IM` 全镜像名改成**按进程树/PID 文件作用域**：只杀本 launcher 亲生的子进程（toolhelp32 快照取 `th32ParentProcessID == 自身 PID` 的同名进程，或读 home 状态文件里记录的 PID），绝不跨实例。主停机制（`gateway stop`，走 home 状态文件命中记录 PID）本身是 home-scoped 的；真正危险的只有「全镜像名兜底」这一层，写进交付文档时要点明该应用是单例还是多实例。
 - **数据目录**：守护进程的配置/会话/日志默认在 `%USERPROFILE%\.<app>`（可写、不受安装位置影响），`{app}\*` 卸载删除不会误伤——但**若你把工作区指到 `{app}` 内**，就会连数据一起删，按 09 节 `[UninstallDelete]` 的警告处理。
 - **升级**：冻结版不能跑应用自带的 update 子命令（它要 `python` 环境做 probe）。升级 = 重新下载安装包覆盖（同 AppId 即 Inno 升级安装），入口 shim 里对 `update` 子命令做「冻结态拒绝 + 提示」是稳妥做法。
 

@@ -47,6 +47,7 @@ python scripts/build_windows_exe.py --app-name MyApp --entry src/main.py   --col
 - 桌面壳类应用的 hidden-import（如平台后端模块）与资源目录探测，按所用壳的官方说明或项目自带打包文档；Web 框架类应用的整包收集（`--collect-all <框架>`）与懒加载 `--hidden-import`，按所用框架的官方说明。
 - PowerShell 版 `scripts/build_windows_exe.ps1` 对应参数为 `-CollectSubmodules`、`-CollectAll`、`-CollectData`、`-HiddenImport`、`-AddData`、`-AddBinary`（系统 DLL）、`-RequiredPackages`。
 - pythonnet 等运行时动态加载的系统 DLL（如 `libffi-8.dll`）静态分析抓不到，经 `--add-binary` 显式传入，不自动探测。
+- **核对「某 DLL 是否已进产物」时，递归 `_internal` 且按名称通配**：这类共享/运行时 DLL 落在哪个深度、叫什么后缀随 PyInstaller 版本与构建环境变（如 OpenSSL 的 `libssl-3-x64.dll` vs CI runner 上的 `libssl-3.dll`，无 `-x64` 后缀）。验证用 `Get-ChildItem -Recurse -Filter 'libssl-3*.dll'`（或 `find _internal -name 'libssl-3*.dll'`）先**枚举实际文件名**再判断，不要 grep 单一写死的全名——只查顶层会漏嵌套命中（误报缺失），写死一个变体会在另一环境误报「缺另一变体」。
 - **网关/自派生子进程型应用**（应用自己 spawn `[sys.executable, "-m", pkg]` 子进程）有专门配方：入口参数翻译 shim + `module_collection_mode`，见 `references/11-frozen-gateway.md`。
 
 构建脚本纪律：type hints、禁裸 except、`subprocess` 必设 timeout、`pathlib` 处理路径、逐文件写配置、构建后强制冒烟健康端点全 200 才放行（见 `08-smoke-test`）。
