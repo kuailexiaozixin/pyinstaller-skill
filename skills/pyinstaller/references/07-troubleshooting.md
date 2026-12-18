@@ -27,7 +27,7 @@
 - 运行 DLL 诊断脚本（参见 [03-build-commands.md#常见故障](03-build-commands.md#常见故障)）
 - 使用 `--add-binary` 显式打包缺失 DLL
 - 在虚拟机或纯净环境中测试 EXE
-- **审计「某 DLL 是否已收全」时，递归搜 `_internal` 且按名称通配**：第三方/共享 DLL（如 OpenSSL 的 `libssl`/`libcrypto`、pythonnet 的 `libffi`）落在哪个深度、叫哪个后缀随 PyInstaller 版本与构建环境变——本机常是 `libssl-3-x64.dll`，CI runner 上常是 `libssl-3.dll`（无 `-x64` 后缀）。核对用 `Get-ChildItem -Recurse -Filter 'libssl-3*.dll'`（或 `find _internal -name 'libssl-3*.dll'`）先**枚举实际落到的文件名**再判断，不要 grep 单一写死的全名：只查顶层会漏掉嵌套目录的命中（误报「缺失」），写死一个变体会在另一环境误报「缺另一变体」。
+- **审计「某 DLL 是否已收全」时，递归搜 `_internal` 且按名称通配**：第三方/共享 DLL（如 OpenSSL 的 `libssl`/`libcrypto`、pythonnet 的 `libffi`）落在哪个深度、叫哪个后缀随 PyInstaller 版本与构建环境变——本机常是 `libssl-3-x64.dll`，干净构建环境上常是 `libssl-3.dll`（无 `-x64` 后缀）。核对用 `Get-ChildItem -Recurse -Filter 'libssl-3*.dll'`（或 `find _internal -name 'libssl-3*.dll'`）先**枚举实际落到的文件名**再判断，不要 grep 单一写死的全名：只查顶层会漏掉嵌套目录的命中（误报「缺失」），写死一个变体会在另一环境误报「缺另一变体」。
 
 #### 2. 静态资源路径错误
 

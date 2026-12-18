@@ -122,6 +122,6 @@ argv = ["webui", "--yes"] + (["--port", str(chosen)] if chosen != 8765 else [])
 
 - 把未捕获异常**完整 traceback 落到日志文件**（EXE 同级 `webui-errors.log`，安装目录只读时兜底 `%LOCALAPPDATA%\<App>\`）；
 - 错误码路径（`SystemExit(code≠0)`）也要落一行（时间 + code + argv），无 traceback 也能在日志里定位；
-- 交互终端下（`sys.stdin.isatty()`）才暂停等按键——CI/管道/无人值守场景不挂起。
+- 交互终端下（`sys.stdin.isatty()`）才暂停等按键——管道/无人值守场景不挂起。
 
 完整配方与反例见 `12-double-click-survival.md`（本技能内同级章节）。

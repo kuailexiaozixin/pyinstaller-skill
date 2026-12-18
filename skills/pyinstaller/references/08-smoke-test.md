@@ -15,7 +15,7 @@
 1. 确认 EXE 在目标环境中能成功加载所有依赖，10 秒内未崩溃
 2. 验证 HTTP 服务端口可达（返回 200）
 3. 验证桌面窗口句柄存在（GUI 应用）
-4. 支持无头环境（CI/CD）和桌面环境两种模式
+4. 支持无头环境（无桌面会话的终端/远程/自动化场景）与桌面环境两种模式
 
 ---
 
@@ -32,7 +32,7 @@
   2. HTTP 200 验证（Web 应用）
   3. 窗口句柄检测（GUI 桌面应用）
 
-兼容 CI/CD 无头环境和桌面环境。
+兼容无头环境与桌面环境。
 """
 
 import logging
@@ -202,88 +202,10 @@ def run_smoke_test() -> bool:
 
 # ──────────────────────────────────────────────
 
-# 入口统一收敛到下方「单一 main()」章节的参数化版本
-# （--exe / --port / --no-window-check + 环境变量覆盖），
-# 此处不再另设简单 main()，避免两份 main() 在同一文件内互相覆盖。
+# 入口统一为一个参数化 main()（--exe / --port / --no-window-check +
+# 环境变量覆盖），本地桌面与无人值守共用同一入口，不另设简单 main()，
+# 避免同文件两份 main() 互相覆盖。
 
-```
-
----
-
-## CI/CD 适应方案
-
-### 无头环境适配
-
-在 CI/CD（如 GitHub Actions、GitLab CI）中运行冒烟测试时，无桌面环境应跳过窗口检测。
-**唯一的入口是下节参数化 `main()`**（上方简单版 `main()` 已删除，避免同文件内两份 main 互相覆盖）：它读取环境变量 `SMOKE_NO_WINDOW_CHECK=1`
-或命令行 `--no-window-check` 后置 `WINDOW_CHECK=False`，并支持 `--exe` / `--port` 覆盖模块级默认值：
-
-```python
-import argparse, os
-
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--no-window-check", action="store_true")
-    ap.add_argument("--exe", default=str(EXE_PATH))
-    ap.add_argument("--port", type=int, default=HTTP_PORT)
-    args = ap.parse_args()
-    if args.no_window_check or os.environ.get("SMOKE_NO_WINDOW_CHECK") == "1":
-        globals()["WINDOW_CHECK"] = False
-    globals()["EXE_PATH"] = Path(args.exe)
-    globals()["HTTP_PORT"] = args.port
-    globals()["CHECK_URL"] = f"http://127.0.0.1:{args.port}/"
-    sys.exit(0 if run_smoke_test() else 1)
-
-if __name__ == "__main__":
-    main()
-```
-
-```powershell
-# PowerShell：无头环境跳过窗口检测
-$env:SMOKE_NO_WINDOW_CHECK = "1"
-python scripts/smoke_test.py
-```
-
-### CI/CD 集成示例（GitHub Actions）
-
-```yaml
-# .github/workflows/build.yml
-jobs:
-  build:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Build EXE
-        run: |
-          pip install -r requirements.txt
-          pip install pyinstaller
-          python -m PyInstaller --onefile --console main.py
-
-      - name: Smoke Test
-        run: |
-          python scripts/smoke_test.py
-```
-
-### Jenkins Pipeline
-
-```groovy
-stage('Smoke Test') {
-    agent { label 'windows' }
-    steps {
-        bat 'python scripts/smoke_test.py'
-    }
-    post {
-        failure {
-            error '冒烟测试失败，构建中止'
-        }
-    }
-}
 ```
 
 ---
@@ -316,7 +238,7 @@ stage('Smoke Test') {
 让它指向**实际 EXE**（而非 dev server）时，只需让脚本知道 EXE **实际**提供服务的端口——
 **不必固定端口**，按场景二选一：
 
-**做法 A（固定端口，适合 CI / 反复复跑）**
+**做法 A（固定端口，适合需要反复复跑、与外部断言对齐的场景）**
 - 入口 `main.py` 默认用 `find_free_port()` 在 `5001–6000` 间**自动挑空闲端口**，只有当 `PORT` 环境变量非 0 时才固定（见本技能模板 `templates/generic-desktop/src/main.py.tmpl`：`PORT = int(os.environ.get("PORT", 0)) or find_free_port()`）。因此固定端口是**可选项**，不是必需。
 - 若选固定，启动 EXE 时指定端口，并让冒烟脚本与视觉质检都访问同一端口：
   ```powershell
@@ -366,4 +288,3 @@ stage('Smoke Test') {
 **网关/daemon 型应用的补充判据**：内部健康端点常在**另一个端口**上，它 200 只证明子进程活着，不证明用户端口能用——典型故障：内部 health 通着，但对外主端口（WebSocket/HTTP 服务）根本没起来（插件发现探盘失败被静默吞掉），此时冒烟若只探 health 就假绿放行。故对此类应用，冒烟**必须同时验证对外主端口**（浏览器/客户端真正连的那个端口）返回 200，内部健康端点只能作附加项，不能替代主端口判据。
 
 ---
-

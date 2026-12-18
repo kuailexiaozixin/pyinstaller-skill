@@ -9,7 +9,7 @@
 # 构建加固（高级陷阱与实战经验）
 
 > 适用范围：均为**依赖/环境相关**的进阶坑。日常「最小 venv + Web 框架/桌面壳/uvicorn」栈较少触发，但一旦遇到会导致构建直接失败，故收录为加固知识。
-> 诚实边界：条目 1（stdhook 覆盖法）、条目 2（裁剪优于全量收集）为通用模式，需在受限 CI / 含不稳定 stdhook 的第三方包环境下验证；条目 3（`.spec` 时 CLI flag 非法）与官方文档一致：当构建命令传入 `.spec` 文件时，PyInstaller 自 5.0 起拒绝一切 makespec 选项（`--onefile`/`--windowed`/`--console`/`--hidden-import`/`--collect-submodules`/`--add-data`/`--noupx` 等），只允许进程级选项（见官方 [Spec Files](https://pyinstaller.org/en/stable/spec-files.html)）。
+> 诚实边界：条目 1（stdhook 覆盖法）、条目 2（裁剪优于全量收集）为通用模式，需在受限环境 / 含不稳定 stdhook 的第三方包环境下验证；条目 3（`.spec` 时 CLI flag 非法）与官方文档一致：当构建命令传入 `.spec` 文件时，PyInstaller 自 5.0 起拒绝一切 makespec 选项（`--onefile`/`--windowed`/`--console`/`--hidden-import`/`--collect-submodules`/`--add-data`/`--noupx` 等），只允许进程级选项（见官方 [Spec Files](https://pyinstaller.org/en/stable/spec-files.html)）。
 
 ---
 
@@ -94,7 +94,7 @@ ICON = os.path.join(_HERE, "icon.ico")
 ENTRY = os.path.join(_HERE, "entry.py")
 ```
 
-这样同一份 spec 在构建机与 CI/其他目录布局下都能工作。
+这样同一份 spec 在构建机与任何目录布局下都能工作。
 `Analysis.__init__` 的签名里**根本没有** `collect_submodules` / `collect_data` 这两个参数——形参只有 `scripts, pathex, binaries, datas, hiddenimports, hookspath, hooksconfig, excludes, runtime_hooks, cipher, ..., module_collection_mode, optimize`，末尾接 `**_kwargs`。于是 `collect_*` 落进 `**_kwargs` 被**静默丢弃**，既不收集、也不报错。这是"构建成功却少文件"这类静默缺陷的元凶。
 
 **根因 2（同源坑）**：helper 函数本体没错，但 `collect_*` 在 spec 执行时按**构建解释器当前 `sys.path`** 解析包；仅靠 `Analysis(pathex=[...])` 救不了它——`pathex` 只对后续 Analysis 生效，collect 调用发生在 spec 顶部、`pathex` 还没生效时，包便"不可发现"→只警告 `skipping data collection ... not a package` 后返回空列表，症状与 kwargs 吞没完全一致。两种正确处理二选一：

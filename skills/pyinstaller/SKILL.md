@@ -6,7 +6,7 @@ license: MIT
 
 # PyInstaller 使用技能
 
-把 Python 程序及其依赖打包成目标机无需 Python 即可运行的独立包。随附官方上游快照（`pyinstaller/doc/` 手册、`pyinstaller/PyInstaller/` 源码、`pyinstaller/tests/` 测试）与自研实战库（`references/` 细节、`scripts/` 构建驱动、`templates/` 脚手架）；路径相对技能根目录、可整体搬移外发。下面是一条主线工作流，每阶段把「该读的官方文档 + 该看的实现/范例 + 自研细节」就地给出，每个文件只出现一次。
+把 Python 程序及其依赖打包成目标机无需 Python 即可运行的独立包。**主线是本地交互式制作安装包**（本机构建 → Inno 封装 → 交付），不依赖任何 CI/CD 服务；若要把同一流程搬上 GitHub Actions / Jenkins 等流水线，另见专题 [CI/CD 自动化构建](references/14-ci-cd-automation.md)。随附官方上游快照（`pyinstaller/doc/` 手册、`pyinstaller/PyInstaller/` 源码、`pyinstaller/tests/` 测试）与自研实战库（`references/` 细节、`scripts/` 构建驱动、`templates/` 脚手架）；路径相对技能根目录、可整体搬移外发。下面是一条主线工作流，每阶段把「该读的官方文档 + 该看的实现/范例 + 自研细节」就地给出，每个文件只出现一次。
 
 ## 第零步 · 同步上游快照
 
@@ -43,4 +43,6 @@ python scripts/sync_upstream.py --ensure
    - **验证** — 纯净环境安装 → 运行 → 检查依赖资源 → 卸载无残留；冒烟脚本与防假绿见 [冒烟测试](references/08-smoke-test.md)。
      **双击用户场景必读 [闪崩/端口冲突与可观测性](references/12-double-click-survival.md)**：无参数启动冒烟、默认端口占用回退（容器软件等常驻 8765）、入口错误日志 + 暂停，杜绝「终端一闪即逝」。
    追溯某项行为属哪个版本读[变更日志](pyinstaller/doc/CHANGES.rst)（历史分卷 [1.x](pyinstaller/doc/CHANGES-1.rst)/[2.x](pyinstaller/doc/CHANGES-2.rst)/[3.x](pyinstaller/doc/CHANGES-3.rst)）；参与贡献读[贡献指南](pyinstaller/doc/contributing.rst)、[致谢](pyinstaller/doc/CREDITS.rst)。
+
+8. **（可选）把上述流程搬上 CI/CD** — 只有当你要在流水线里自动构建时才需要：[CI/CD 自动化构建](references/14-ci-cd-automation.md)（本机与 runner 的差异清单、build-isolation 坑、无头冒烟适配、ISCC 跨机器用法、GitHub Actions 与 Jenkins 完整参考实现、只在 runner 上出现的失败排错）。本地制作安装包不需要读它。
 

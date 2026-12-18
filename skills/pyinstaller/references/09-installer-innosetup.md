@@ -16,7 +16,7 @@ winget show   --id JRSoftware.InnoSetup.7 -e -s winget   # 看版本、安装器
 
 标识要记牢：**7.x = `JRSoftware.InnoSetup.7`，6.x = `JRSoftware.InnoSetup`**；7 与 6 的指令集不同（7 新增 `ArchiveExtraction`、`[ISSigKeys]` 等），别拿 6 的手册写 7 的脚本。
 
-安装二选一：**交互式**（官方默认，能看到安装向导）用 `-i`；**无人值守**（CI/批量）用 `--silent` 并接受两类协议：
+安装二选一：**交互式**（官方默认，能看到安装向导）用 `-i`；**无人值守**（脚本化/批量部署）用 `--silent` 并接受两类协议：
 
 ```powershell
 # 交互式（个人机）
