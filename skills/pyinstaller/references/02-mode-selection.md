@@ -22,7 +22,7 @@ onefile 仅在用户明确要"单个 exe、无需安装器、能接受启动慢"
 
 1. **UPX 压缩**——打包务必加 `--noupx`（`.spec` 内用 `EXE(..., upx=False)`）；
 2. **未签名**——分发前用 `signtool` 做代码签名并加时间戳（见 `07-troubleshooting`）；
-3. **默认 bootloader 签名**——重编译 bootloader 可显著降低误报（约 1/71），属进阶方案。
+3. **默认 bootloader 签名**——重编译 bootloader 后误报率可回落到 4/71 或更低（因目标与 AV 引擎版本而异），属进阶方案，前置条件见 [07-troubleshooting.md](07-troubleshooting.md#重编译-bootloader-可选)。
 
 所以不要把"onedir 误报少"当因果；onedir 的真实优势是**启动快与易排错**，误报要靠 `--noupx` + 签名 + 可选自定义 bootloader 解决。
 

@@ -146,7 +146,7 @@ winget upgrade   --id JRSoftware.InnoSetup.7 -e        # 升级（CHM 与 Exampl
 winget uninstall --id JRSoftware.InnoSetup.7 -e        # 卸载（调用官方卸载器）
 ```
 
-- **版本对应**：7.x 手册 ↔ `ishelp/` + `is7-whatsnew.htm`，6.x ↔ `is6help/` + `is6-whatsnew.htm`；
+- **版本对应**：7.x 与 6.x 在安装根目录、上游仓库中同名（`whatsnew.htm` 修订历史；帮助源 `ISHelp/`），7.x 安装版另带 `ISetup-dark.chm`（7.1.1 实测）；
 - **装哪了**：`winget list` + 卸载登记的 `InstallLocation` 最准，7.x 默认目录由官方脚本决定（`{autopf}` 随安装模式变化），别凭猜；
 - **首次使用卡在协议**：加 `--accept-source-agreements`（源协议）与 `--accept-package-agreements`（包许可），完全非交互再加 `--silent`；
 - **CHM 打开空白**：文件带网络标记，PowerShell `Unblock-File "{app}\ISetup.chm"` 解除锁定；

@@ -95,7 +95,7 @@ print("[INFO] 解压完成，正在初始化服务...")
 
 ## 杀毒软件误报
 
-> 归因校准：标准 PyInstaller 的 onefile/onedir 误报率无显著差异，主因是 UPX 压缩、未签名、默认 bootloader 签名；重编译 bootloader 可显著降误报。onedir 的优势在启动快/易排错，不在误报。
+> 归因校准：标准 PyInstaller 的 onefile/onedir 误报率无显著差异（VirusTotal 基线约 4/71），主因是 UPX 压缩、未签名、默认 bootloader 签名；重编译 bootloader 后可回落到 4/71 或更低（因目标与 AV 引擎版本而异）。onedir 的优势在启动快/易排错，不在误报。
 
 ### 1. UPX 压缩导致的误报
 
@@ -153,6 +153,21 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "[OK] 签名完成"
 }
 ```
+
+### 3. 重编译 bootloader（可选，进阶）
+
+> **适用条件**：仅当 `--noupx` + 签名仍不足以降低误报，且构建环境有 C 工具链（MSVC 或 MinGW-w64）时才考虑。官方 PyInstaller 安装包自带预编译 bootloader，绝大多数场景无需重编译；重编译后误报率可回落到 4/71 或更低，因目标与 AV 引擎版本而异。
+>
+> **注意**：.NET SDK 无法编译 bootloader（它是 C 代码，用 `waf` 构建），需要 C 编译器。前置工具链见下方「前置条件」。
+
+**前置条件**：
+- 安装 C 编译工具链（二选一）：
+  - MSVC Build Tools（`winget install Microsoft.VisualStudio.2022.BuildTools`，需勾选「使用 C++ 的桌面开发」工作负载）
+  - 或 MinGW-w64（通过 MSYS2 安装）
+- PyInstaller 源码（非 pip 安装）：`git clone https://github.com/pyinstaller/pyinstaller`，`cd bootloader`，`python ./waf all`
+- 构建成功后，将 `dist/win32/`（或 `dist/win64/`）下的 `python.exe` / `pythonw.exe` 替换到 PyInstaller 安装目录的 `PyInstaller/bootloader/<platform>/` 对应位置（需管理员权限）
+
+**官方文档**：`doc/bootloader-building.rst`（PyInstaller 仓库内）
 
 ---
 
