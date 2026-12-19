@@ -116,6 +116,19 @@ python scripts/smoke_test.py
 
 **反面案例**：某次把"联网下载 Evergreen Bootstrapper"写进 CI step，runner 拉到的是 CDN 的 JS 中间页（几 KB 的 HTML）而非 1.6MB 的 exe——校验缺失时打包进安装包，用户侧才暴露"装不上"。
 
+### 新增 pip 依赖的评审清单（CI 里加依赖前必过）
+
+上面讲的是"二进制资产"，但 CI 最常见的问题是**为加功能盲装 pip 依赖**：一句 `pip install` 看着轻巧，PyInstaller 会把整棵依赖树收进 frozen 包，体积和冲突都在构建后才暴露。任何往构建环境新增 pip 依赖的改动，先在**本机**过完这张清单再写进 workflow：
+
+1. **体积记账**：逐个查新包 wheel 大小与安装后体积（`pip show`/PyPI JSON），预估对冻结包的影响；对大头（SDK、原生扩展、带数据文件的包）要有心理预期，别事后才发现体积暴涨；
+2. **传递依赖展开**：`pip show <包>` 的 `Requires` 递归看一遍，确认会拉入哪些新栈（调度器、HTTP 客户端、加密库等），判断是必要成本还是可避免；
+3. **版本冲突/降级检查**：把新依赖与项目现有依赖一起 `pip install` 到临时 venv，跑 `pip check`；若有版本降级，确认降级版本仍满足所有约束（详见[体积篇](13-volume-optimization.md) "依赖去重与重复栈体检"）；
+4. **frozen 可导入性**：确认这些包在 PyInstaller 下能被收集——动态导入的 SDK 要补 `hiddenimports`，带 dist-info 元数据查询的要用 `collect_all` 或显式收 metadata（见 04）；本机 `import` 成功不等于 frozen 后成功；
+5. **冒烟断言**：CI 打包后加断言——新功能依赖能 `import`、对应能力在产物里可见，避免"构建绿但功能缺失"的假绿。
+
+**判据**：清单五项全过才把 `pip install` 写进 workflow；任何一项存疑，先在本机用同一套命令复现并核对，再决定。
+
+
 ---
 
 ## 5. 封装安装包：ISCC 在流水线上的用法
