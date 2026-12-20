@@ -306,7 +306,7 @@ pipeline {
 3. **核对维护状态**——该 action 最后提交 2025-03（v0.1.2），休眠项目：用前过一遍 open issues，把已知坑写进 workflow 注释；
 4. **构建纪律不随 action 消失**——action 只替“构建”一个 step，第 0 节三铁律、退出码检查、产物校验仍由 workflow 承担；artifact 路径以 action 入口脚本实际输出为准（JackMcKew 是 `./dist/windows`，相对 `path` 输入目录；其 README 示例里的 `src/dist/windows` 是旧路径，别照抄）。
 
-（对照研究全文与可点击出处见工作区 `pyinstaller-ci-research/jackmckew-action-对照研究.md`，技能内只留主干结论。）
+（对照研究全文与可点击出处见工作区 `pyinstaller-ci-research/jackmckew-action-contrast-study.md`，技能内只留主干结论。）
 
 ---
 
