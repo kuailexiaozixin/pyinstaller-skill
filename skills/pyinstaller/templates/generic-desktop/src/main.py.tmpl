@@ -16,7 +16,8 @@ import webview  # 桌面壳（按项目栈替换为实际壳导入）
 from pathlib import Path
 
 if getattr(sys, 'frozen', False):
-    # 只读资源基目录：--add-data 解包到 _MEIPASS（onefile 临时目录，不可写）
+    # 只读资源基目录：--add-data 随包解包到 _MEIPASS（onedir 下即 _internal/，只读不可写；
+    # 不用 onefile——它每次启动解压到临时目录、慢且易被杀软误报）
     RESOURCE_DIR = Path(sys._MEIPASS)
     # 可写数据基目录：EXE 同级（安装位置用户自定义、默认可写，程序数据一体、可整体搬移）
     # 仅当用户把程序装进 Program Files 等只读目录导致写入失败时，才改用：

@@ -1,13 +1,14 @@
 # {{APP_NAME}}
 
-> {{APP_NAME}} 桌面应用的打包交付说明。最终交付物：单文件 Windows EXE（双击即用）。
+> {{APP_NAME}} 桌面应用的打包交付说明。最终交付物：Inno Setup 安装包（一键安装，安装后无需 Python 即可运行）。
 > 源码运行与一键启动脚本（`启动.bat`）见项目源码树的 README，本文件只描述打包产物。
 
 ## 用户说明书
 
 ### 启动
 
-直接双击 `{{APP_NAME}}.exe`，桌面窗口会弹出，控制台窗口显示启动日志与服务地址。
+运行安装包（默认装到当前用户目录、无需管理员权限），之后双击桌面/开始菜单快捷方式即可启动；
+主程序位于安装目录的 `{{APP_NAME}}/{{APP_NAME}}.exe`。桌面窗口会弹出，控制台显示启动日志与服务地址。
 无需安装 Python；如应用使用系统 WebView 运行时，目标机需预装对应运行时（如 Microsoft Edge WebView2 Runtime，Windows 10/11 通常已自带）。
 
 ### 退出
@@ -26,7 +27,7 @@
 - Web 框架：{{WEB_FRAMEWORK}}（导入名 `{{IMPORT_NAME}}`），服务端渲染
 - 桌面壳：{{DESKTOP_SHELL}}（平台运行时依赖见项目说明）
 - 服务器：{{SERVER}}（`reload=False`，冻结模式禁用 `serve()` 热重载）
-- 打包：PyInstaller `--onefile --noupx --console` 单文件 EXE
+- 打包：PyInstaller `--onedir --noupx --console` 产出目录，再由 Inno Setup 制成安装包（**唯一交付物**）；不用 onefile——每次启动解压临时目录、启动慢、易被杀软误报（见 pyinstaller 技能的模式选择）。
 
 ### 目录结构（被打包项目）
 
@@ -44,7 +45,7 @@
 
 ### 入口约定
 
-- `src/main.py`：`sys.frozen` 时只读资源在 `sys._MEIPASS`、可写数据在 `sys.executable` 同级；
+- `src/main.py`：`sys.frozen` 时可写数据在 `sys.executable` 同级、只读资源随 onedir 的 `_internal/` 一起分发；
   先 `find_free_port()` 探测端口，`wait_for_server()` 等服务就绪再 `webview.create_window()`。
 - `SERVER_ONLY=1`：仅前台跑 uvicorn、不建窗口（无头冒烟/CI 用）。
 
@@ -64,5 +65,5 @@ Windows hidden-import：`clr` + `webview.platforms.winforms` + `webview.platform
 
 ### 交付验证
 
-构建后必须冒烟：启动 EXE → HTTP 健康端点 200 → 窗口进程存在 → （有后台子进程时）
-业务健康端点可达。任一失败禁止分发。完整清单见 pyinstaller 技能的 `references/delivery.md`。
+构建后必须冒烟：静默安装 → 启动 EXE → HTTP 健康端点 200 → 窗口进程存在 → （有后台子进程时）
+业务健康端点可达 → 静默卸载后目录与注册表清空。任一失败禁止分发。完整清单见 pyinstaller 技能的 `references/08-smoke-test.md` 与 `references/09-installer-innosetup.md`。
