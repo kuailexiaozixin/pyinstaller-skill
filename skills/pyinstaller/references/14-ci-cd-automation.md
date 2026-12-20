@@ -19,13 +19,24 @@
 | Python 环境 | 你装好的 venv | 裸机 | 用 `actions/setup-python` 或 runner 镜像自带的 Python |
 | 桌面会话 | 有（窗口可见） | **无**（headless） | 冒烟测试关窗检，GUI 相关断言全部降级 |
 | 磁盘 | 充裕 | 配额有限（≈14GB） | 及时删 `build/`、`dist/` 中间产物 |
-| 网络 | 直连/代理/镜像均可 | 机房出口 | 依赖源走可用镜像；**构建期不拉外部运行时**（见第 4 节） |
+| 网络 | 直连/代理/镜像均可 | 机房出口 | 依赖源走可用镜像；CI 直连 PyPI 不通时设 `PIP_INDEX_URL`/`PIP_TRUSTED_HOST`（第三方 action 里即其 `pypi_url`/`pypi_index_url` 输入），但 build isolation 子进程不继承镜像（见第 1 节）；**构建期不拉外部运行时**（见第 4 节） |
 | 时区/区域 | 本机 | UTC | 时间戳相关断言（构建号、版本）用 UTC 或显式设定 |
 | 时间配额 | 无限制 | job 级 `timeout-minutes` | PyInstaller 必须 `subprocess` 设 `timeout`，防挂死烧穿配额 |
 | 文件编码 | 系统 GBK/UTF-8 随你 | **UTF-8 优先，控制台默认 UTF-8 也可能 GBK** | 脚本读写统一 `encoding="utf-8"`；写文件给 BOM 与否按消费方定 |
 | 退出码语义 | 你自己看 | **唯一信号** | 每个阶段 `if ($LASTEXITCODE -ne 0) { throw }`，别让失败被吞 |
 
 ---
+
+## 0.5 发布构建的门禁：bootloader 必须源码编译且验证（StellarHub CI 实践）
+
+对杀软误报敏感的应用，发布构建要把"bootloader 是否源码编译"做成**硬门禁**而非可选优化（StellarHub 的 `build.ps1` + `check_bootloader.py`，`examples/StellarHub/packaging/`）：
+
+1. **编译时机**：装好 pinned PyInstaller 后，用 `vswhere` 找 MSVC C++ 编译器；找到就设 `PYINSTALLER_COMPILE_BOOTLOADER=1` 后 `pip install --no-binary pyinstaller` 从 sdist 编译（卸载预编译版在前）。
+2. **验证不回退**：编译后再跑 `check_bootloader.py`——它下载同版本官方 wheel 比 `run.exe`/`runw.exe` 的 SHA256，相同=静默回退了预编译版（退出 1）。
+3. **CI 强制、本地宽容**：GitHub Actions 里设 `STELLARHUB_COMPILE_BOOTLOADER=1` 且 `STELLARHUB_REQUIRE_COMPILED_BOOTLOADER=1`，验证失败就 `throw`（绝不带着预编译 bootloader 出发布包）；本地无编译器时只 `Write-Warning` 并标注"本地构建不用于发布"。
+4. **编译前先探测**：`.buildenv` 里若已是编译版（`check_bootloader.py` 退出 0），跳过重编，省几分钟。
+
+**判据**：发布版通过"SHA256 与官方 wheel 不同"证明编译成功；只看"编译命令退出 0"会被静默回退骗过。验证器源码与集成手法见 [故障排除](07-troubleshooting.md) 的「编译完必须验证」节。
 
 ## 1. 依赖安装：build-isolation 是本地复现的头号坑
 
@@ -127,7 +138,6 @@ python scripts/smoke_test.py
 5. **冒烟断言**：CI 打包后加断言——新功能依赖能 `import`、对应能力在产物里可见，避免"构建绿但功能缺失"的假绿。
 
 **判据**：清单五项全过才把 `pip install` 写进 workflow；任何一项存疑，先在本机用同一套命令复现并核对，再决定。
-
 
 ---
 
@@ -277,6 +287,29 @@ pipeline {
 
 ---
 
+## 7.5 runner 路线：原生 Windows（主线） vs Wine/Docker 交叉构建（降级替代）
+
+上面第 6/7 节的参考实现都跑在**原生 Windows runner**（`windows-latest` 或自托管 Windows 机）上——这是主线：GUI 冒烟、ISCC 封装、第 0.5 节 bootloader 门禁、代码签名全链路可跑。
+
+**降级替代**：账号/团队拿不到 Windows runner 时，可用「ubuntu runner + Wine 容器」交叉构建 Windows EXE（第三方现成实现：JackMcKew/pyinstaller-action-windows，血缘 cdrx/docker-pyinstaller；用法与版本现状见 7.6 节）。但它有**三条硬边界**，任何一条命中就回到原生 Windows 路线：
+
+1. **产物只到 EXE 为止**——无 GUI 冒烟（Wine 里起窗不可信）、ISCC 封装与 MSVC/bootloader 门禁（vswhere）都不可用；
+2. **PyInstaller 版本被第三方镜像 pin**（JackMcKew 默认 5.13，变体 6.8.0）——版本失控即 hook/缺陷问题（见 7.6 节已知缺陷）；
+3. **Wine 仿真脆弱**（`ucrtbase.dll.crealf` 等未实现函数需 xvfb + winetricks vcrun2019 绕过），产物与原生 Windows 构建行为可能有差异，发布级产物仍应在原生 Windows 上复验一次。
+
+## 7.6 复用第三方 CI action 的纪律
+
+用第三方 PyInstaller action（如 JackMcKew/pyinstaller-action-windows，marketplace 名 “PyInstaller Windows”）时，四条前置核对：
+
+1. **pin 到 tag，不 `@main`**——`@main` 意味着构建随上游仓库漂移，复现性归零；
+2. **核对镜像内 PyInstaller 版本**——JackMcKew 默认镜像 pin 5.13；5.13 + setuptools≥70 缺 `pkg_resources` 钩子，报 `ModuleNotFoundError: pkg_resources.extern`，需按 issue #51 / 上游 pyinstaller#8554 在 `.spec` 手工加 `hiddenimports=['pkg_resources.extern']`（或用其 6.8.0 变体）；
+3. **核对维护状态**——该 action 最后提交 2025-03（v0.1.2），休眠项目：用前过一遍 open issues，把已知坑写进 workflow 注释；
+4. **构建纪律不随 action 消失**——action 只替“构建”一个 step，第 0 节三铁律、退出码检查、产物校验仍由 workflow 承担；artifact 路径以 action 入口脚本实际输出为准（JackMcKew 是 `./dist/windows`，相对 `path` 输入目录；其 README 示例里的 `src/dist/windows` 是旧路径，别照抄）。
+
+（对照研究全文与可点击出处见工作区 `pyinstaller-ci-research/jackmckew-action-对照研究.md`，技能内只留主干结论。）
+
+---
+
 ## 8. 排错：只在 runner 上出现的失败
 
 | 现象 | 根因 | 处置 |
@@ -292,6 +325,8 @@ pipeline {
 | 发 release 403 | 缺 `permissions: contents: write` 或令牌被 checkout 冲掉 | 加 permissions + `persist-credentials: false` |
 | 下载的运行时资产是 HTML 不是 exe | 构建期联网拉到 CDN 中间页 | 资产前置仓库 + 离线校验（第 4 节） |
 | DLL 名单与本地不同 | runner 与本地环境命名变体不同（`libssl-3.dll` vs `libssl-3-x64.dll`） | 递归 + 通配审计，别写死全名 |
+| `ModuleNotFoundError: pkg_resources.extern` | 第三方 action pin 旧 PyInstaller（5.13）+ setuptools≥70 缺钩子 | `.spec` 补 `hiddenimports=['pkg_resources.extern']` 或换 6.x 变体（第 7.6 节） |
+| 第三方 action 构建后行为漂移/失败不可复现 | 用了 `@main`、镜像内版本 pin 旧或已休眠 | pin 到 tag + 核对维护状态（第 7.6 节）；发布级产物回原生 Windows runner（第 7.5 节） |
 
 ---
 

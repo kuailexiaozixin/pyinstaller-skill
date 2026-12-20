@@ -44,5 +44,5 @@ python scripts/sync_upstream.py --ensure
      **双击用户场景必读 [闪崩/端口冲突与可观测性](references/12-double-click-survival.md)**：无参数启动冒烟、默认端口占用回退（容器软件等常驻 8765）、入口错误日志 + 暂停，杜绝「终端一闪即逝」。
    追溯某项行为属哪个版本读[变更日志](pyinstaller/doc/CHANGES.rst)（历史分卷 [1.x](pyinstaller/doc/CHANGES-1.rst)/[2.x](pyinstaller/doc/CHANGES-2.rst)/[3.x](pyinstaller/doc/CHANGES-3.rst)）；参与贡献读[贡献指南](pyinstaller/doc/contributing.rst)、[致谢](pyinstaller/doc/CREDITS.rst)。
 
-8. **（可选）把上述流程搬上 CI/CD** — 只有当你要在流水线里自动构建时才需要：[CI/CD 自动化构建](references/14-ci-cd-automation.md)（本机与 runner 的差异清单、build-isolation 坑、无头冒烟适配、ISCC 跨机器用法、GitHub Actions 与 Jenkins 完整参考实现、只在 runner 上出现的失败排错）。本地制作安装包不需要读它。
+8. **（可选）把上述流程搬上 CI/CD** — 只有当你要在流水线里自动构建时才需要：[CI/CD 自动化构建](references/14-ci-cd-automation.md)（本机与 runner 的差异清单、build-isolation 坑、无头冒烟适配、ISCC 跨机器用法、GitHub Actions 与 Jenkins 完整参考实现、无 Windows runner 时的 Wine/Docker 交叉构建替代与第三方 action 复用纪律、只在 runner 上出现的失败排错）。本地制作安装包不需要读它。
 
