@@ -4,7 +4,8 @@
 扁平布局：main.py / web_app.py / db.py / seed.py / web/ / static/ / swagger.json 全在仓库根。
 对照 01-announcement-downloader 的已验证配方（SKILL.md 铁律）：
   * 冻结态 RESOURCE_DIR = sys._MEIPASS（顶层，无 app/ 子目录）——见各示例 main.py
-  * --onefile --noupx --console（禁止 onedir）
+  * 默认 --onedir --noupx --console（本技能立场：onedir → Inno Setup 安装包）；
+    仅当用户明确要单文件时用 -Mode onefile 切到 --onefile
   * 栈专属收集经 --collect-submodules / --collect-data / --hidden-import 参数传入
   * --additional-hooks-dir scripts/pyinstaller_hooks（hook-sqlite3 保证 _sqlite3 二进制入包）
   * 桌面壳运行时文件由壳自带 hook 收集或经 --add-data 传入（按栈而定）
@@ -43,6 +44,7 @@ class Builder:
         self.work = self.project / "build"
         self.hook_dir = Path(__file__).resolve().parent / "pyinstaller_hooks"
         self.skip_smoke = a.skip_smoke
+        self.mode = getattr(a, "mode", "onedir")
         self.required_packages = ["PyInstaller", "_sqlite3"] + list(a.required_package or [])
         self.collect_submodules = list(a.collect_submodules or [])
         self.collect_data = list(a.collect_data or [])
@@ -62,17 +64,27 @@ class Builder:
                 return False
         return True
 
+    def _exe_path(self) -> Path:
+        """产物路径：onedir = dist/<App>/<App>.exe；onefile = dist/<App>.exe"""
+        if self.mode == "onedir":
+            return self.dist / self.app / f"{self.app}.exe"
+        return self.dist / f"{self.app}.exe"
+
     def clean(self) -> None:
-        exe = self.dist / f"{self.app}.exe"
-        if exe.exists():
-            exe.unlink()
-            log("OK", "已删除旧产物")
+        for exe in (self.dist / f"{self.app}.exe", self.dist / self.app / f"{self.app}.exe"):
+            if exe.exists():
+                if exe.is_dir():
+                    shutil.rmtree(exe, ignore_errors=True)
+                else:
+                    exe.unlink()
+                log("OK", f"已删除旧产物：{exe.name}")
         if self.work.exists():
             shutil.rmtree(self.work, ignore_errors=True)
 
     def build(self) -> Path | None:
+        mode_flag = "--onedir" if self.mode == "onedir" else "--onefile"
         cmd = [str(self.python), "-m", "PyInstaller",
-               "--onefile", "--noupx", "--console",
+               mode_flag, "--noupx", "--console",
                "--name", self.app,
                "--distpath", str(self.dist),
                "--workpath", str(self.work),
@@ -95,7 +107,7 @@ class Builder:
             else:
                 log("WARN", f"数据文件不存在，跳过 --add-data：{src_rel}")
         cmd.append(str(self.entry))
-        log("INFO", "PyInstaller 构建中（onefile 常 >120s，外层请带大 timeout 或后台运行）...")
+        log("INFO", f"PyInstaller 构建中（{self.mode}，外层请带大 timeout 或后台运行）...")
         t0 = time.time()
         r = subprocess.run(cmd, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", cwd=str(self.project))
@@ -103,7 +115,7 @@ class Builder:
             log("FAIL", f"PyInstaller 退出码 {r.returncode}\n{r.stderr[-3000:]}")
             return None
         log("OK", f"构建完成，耗时 {time.time() - t0:.0f}s")
-        exe = self.dist / f"{self.app}.exe"
+        exe = self._exe_path()
         return exe if exe.exists() else None
 
     def smoke(self, exe: Path) -> bool:
@@ -182,6 +194,8 @@ def main() -> int:
     p.add_argument("--collect-submodules", action="append", default=[], help="包名，可重复")
     p.add_argument("--collect-data", action="append", default=[], help="包名，可重复")
     p.add_argument("--required-package", action="append", default=[], help="必需包名（导入可达校验），可重复")
+    p.add_argument("--mode", choices=["onedir", "onefile"], default="onedir",
+                   help="打包模式：默认 onedir（→ Inno 安装包）；onefile 仅用户明确要单文件时用")
     p.add_argument("--skip-smoke", action="store_true")
     return Builder(p.parse_args()).run()
 

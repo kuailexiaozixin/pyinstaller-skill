@@ -9,8 +9,8 @@
 
 栈专属收集（桌面壳后端 hidden-import、框架 collect-submodules 等）经命令行参数传入：
 
-产物形态：
-  Windows → onefile exe（console=True，Web 应用铁律）
+产物形态（跨平台驱动，onefile 适用于 mac/linux 单文件分发；Windows 交付见 build_windows_exe 的 onedir→Inno 主线）：
+  Windows → onefile exe（本脚本用于跨平台/单文件场景；常规 Windows 交付用 build_windows_exe.py 的 onedir 默认）
   macOS   → PyInstaller --onefile 可执行体（GUI 形态可加 --windowed 产出 .app；py2app 是另一条官方路径，见 build_macos_py2app.py）
   Linux   → PyInstaller onefile 可执行体（AppImage 需再套 appimagetool，见 build_linux_appimage.py）
 

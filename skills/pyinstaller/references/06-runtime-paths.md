@@ -233,8 +233,10 @@ subprocess.run([
 
 ### 钩子文件示例
 
+哪个包需要元数据由下面「判断哪些包需要」确定——**按结果给具体包名建钩子**，不要预置通用模板（通用模板不该内置任何单一框架的 hook）。假设检出 `genai_prices`：
+
 ```python
-# pyinstaller_hooks/hook-genai_prices.py
+# pyinstaller_hooks/hook-genai_prices.py（示例：仅当你的项目确需该包时创建）
 from PyInstaller.utils.hooks import copy_metadata
 datas = copy_metadata("genai_prices")
 ```
