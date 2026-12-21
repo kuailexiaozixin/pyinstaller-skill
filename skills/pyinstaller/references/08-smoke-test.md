@@ -35,7 +35,9 @@
 兼容无头环境与桌面环境。
 """
 
+import argparse
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -200,11 +202,26 @@ def run_smoke_test() -> bool:
             pass
 
 
-# ──────────────────────────────────────────────
+# ── 入口（本地桌面与无人值守共用同一参数化 main）──────────
 
-# 入口统一为一个参数化 main()（--exe / --port / --no-window-check +
-# 环境变量覆盖），本地桌面与无人值守共用同一入口，不另设简单 main()，
-# 避免同文件两份 main() 互相覆盖。
+def main() -> int:
+    global EXE_PATH, HTTP_PORT, CHECK_URL, HTTP_CHECK, WINDOW_CHECK
+    ap = argparse.ArgumentParser(description="冻结产物冒烟测试")
+    ap.add_argument("--exe", default=os.environ.get("SMOKE_EXE", str(EXE_PATH)))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("SMOKE_PORT", HTTP_PORT)))
+    ap.add_argument("--no-http", action="store_true", help="跳过 HTTP 200 校验")
+    ap.add_argument("--window-check", action="store_true", help="增加窗口句柄检测（桌面环境）")
+    args = ap.parse_args()
+    EXE_PATH = Path(args.exe)
+    HTTP_PORT = args.port
+    CHECK_URL = f"http://127.0.0.1:{HTTP_PORT}/"
+    HTTP_CHECK = not args.no_http
+    WINDOW_CHECK = args.window_check
+    return 0 if run_smoke_test() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
 
 ```
 
