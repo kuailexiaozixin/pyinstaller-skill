@@ -231,7 +231,7 @@ def create_icon(png_path: str, ico_path: str):
 create_icon("assets/icon.png", "assets/icon.ico")
 ```
 
-### 注入方式
+### 图标注入方式
 
 ```bash
 python -m PyInstaller --onefile --icon assets/icon.ico main.py
