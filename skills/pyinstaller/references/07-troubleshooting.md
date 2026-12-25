@@ -169,6 +169,18 @@ if ($LASTEXITCODE -eq 0) {
 
 **官方文档**：`doc/bootloader-building.rst`（PyInstaller 仓库内）
 
+#### 编译完必须验证：证明 bootloader 真的被换掉（否则静默回退会被当成误报修好了）
+
+重编译最容易踩的坑不是「编不过」，而是**编译脚本静默回退用了预编译 bootloader，却返回 0**——结果误以为修好了，实际没变。判据不是「编译命令退出码」，而是「本地 bootloader 的 SHA256 与官方 wheel 里的不同」。StellarHub 的 `packaging/check_bootloader.py` 是可直接照搬的验证器（`examples/StellarHub/packaging/`，源码级）：
+
+- `installed()`（`:31`）：从 `PyInstaller.HOMEPATH/PyInstaller/bootloader/<PLATFORM>/` 读 `run.exe`/`runw.exe`（`FILES`，`:20`），算 SHA256；
+- `official(version)`（`:37`）：`pip download --no-deps --only-binary :all: --platform win_amd64 --python-version 3.13 pyinstaller==<版本>` **只下载不安装**，解出官方 wheel 里 `PyInstaller/bootloader/Windows-64bit-intel/` 下的同名文件算 SHA256；
+- `main()`（`:51`）：逐个比对——任一个与官方相同=仍是预编译（`--report` 时退出 0，否则退出 1），全部不同=源码编译（退出 0）。
+
+集成进 `build.ps1` 的做法（StellarHub 实测）：编译前先跑一次 `check_bootloader.py`，退出 0 说明 `.buildenv` 里已是编译版、跳过重编；编译后再跑一次，仍退出 1 就 `throw`（对应 `STELLARHUB_REQUIRE_COMPILED_BOOTLOADER=1`），绝不带着预编译 bootloader 出发布包。本地无 C 编译器时只 `Write-Warning` 并明确标注「本地构建不用于发布」，GitHub Actions 里两个环境变量都设 1 强制编译+校验。
+
+> 注意：这是**验证**手法，不能替代编译本身；`pip download` 需要联网，离线环境应预先缓存官方 wheel 再比对。杀软误报的归因与 4/71 基数的来源见本文件前述「杀毒软件误报」节。
+
 ---
 
 ## 常见的构建错误

@@ -34,6 +34,17 @@ du -s <App>.exe                                          # EXE 本体
 
 **明确不属于体积优化的项**：`--noupx`（它禁用的是 UPX 压缩，实为**反向**影响体积，目的仅是消误报——见 02）；onefile↔onedir 互切（onefile 只是把同样的字节塞进自解压壳）。
 
+### 启动速度优先于体积：生产应用为何主动放弃 UPX 与 onefile（StellarHub 实测）
+
+体积不是唯一目标——对已安装的桌面应用，**首次启动速度**往往更重要。StellarHub.spec 头部注释把取舍讲得很清楚（`examples/StellarHub/packaging/StellarHub.spec`）：
+
+- **onedir 而非 onefile**：onefile 每次启动把整个运行时解压到 `%TEMP%`；onedir 直接从 Program Files 起，省掉每次解压。
+- **不用 UPX**：压缩 DLL 每次启动要在内存解压；且加壳程序是杀软误报经典触发器（Defender 还会扫更久）。这与"UPX 减体积"的直觉相反——**减了下载体积，却牺牲了每次启动和误报率**。
+- **精准 excludes 而非大包**：Pillow 的 AVIF 编解码器约 7.9 MB（`PIL._avif`/`PIL.AvifImagePlugin`），图标只用 PNG/ICO/WebP 时直接排除；Pygments 的图片 formatter 会连带拉进全部 PIL 插件，只排 `pygments.formatters.img` 即可。**纪律**：exclude 要精确到触发链上的那个模块，别一刀切排掉业务可能用的整个库。
+- **预热对抗首次扫描**：即便 onedir，新版本首次启动仍要被 Defender 扫全部 DLL（StellarHub 实测 15–20 秒只显示启动画面）。解法不是压缩，而是安装/更新后用 `--warm` 参数静默预跑一次 EXE（把 DLL 加载进系统缓存），第二次启动只需零头；由 Inno 的 `[Run]` `Check: IsSelfUpdate` 触发，见 [Inno Setup 安装包](09-installer-innosetup.md) 的「自更新协议」节。
+
+**判据**：交付已安装的应用时，先问"启动速度 vs 下载体积谁优先"——选启动速度就 onedir + 无 UPX + 精准 excludes + 预热；只在"下载量敏感且可接受每次解压"时才考虑 onefile/UPX。二者是反向权衡，别同时追求。
+
 ## 依赖去重与重复栈体检（先定性再动手）
 
 体积变大的常见诱因不是"多装一个包"，而是**新增依赖拉进重复的功能栈或传递依赖膨胀**。动手裁之前先做体检，判断是真重复还是必要成本——误判成"重复栈"去裁必要依赖，比体积大更糟。
@@ -52,3 +63,11 @@ du -s <App>.exe                                          # EXE 本体
 
 > 实测教训：曾把"核心 httpx + 新增 SDK 拉入的 httpx 约束"误判为"重复 HTTP 栈"，实际查源码发现核心本就用标准 `httpx`、另一套是上游刻意隔离的 `httpx2`，降级只是满足新 SDK 的正常求解。**先查源码 import 与 `pip check`，再下结论**，别凭包名像不像就裁。
 
+## 宿主型应用：解剖须分离冻结产物与运行时数据目录
+
+> **适用场景**：EXE 内嵌浏览器引擎（WebView2 / CEF / Electron 同理）或运行时自建数据目录的应用。这是上面三桶分类之外的第四个桶。
+
+宿主型应用首次运行后会在 EXE 同级（或 UDF 指定位置）生成**运行时数据目录**（WebView2 的 `EBWebView/`：缓存、GPU cache、扩展、LocalStorage），其体积随使用无限增长——冻结产物只有 25MB 量级时它可膨胀到同等量级。两条纪律：
+
+1. **体积口径只对 frozen bundle 记账**：`du` 解剖前先确认扫的是 `dist/<App>/`（构建产物），不含运行时生成目录；把运行时数据目录算进"安装后体积"是对用户说谎——那是使用痕迹不是交付成本。交付文档里两者分列：EXE 体积 + "运行时数据随使用增长（位置、如何清理）"。
+2. **运行时数据目录是冻结产物的可写挂载点，不是优化对象**：任何"清理 EBWebView 瘦身"的做法都会破坏用户会话（缓存/登录态/扩展），排除在体积优化之外；只优化 frozen bundle 侧（excludes / 裁 collect）。运行时数据目录的位置选择（可写权限、多实例共享）见 06-runtime-paths.md 与被嵌引擎自身的文档。

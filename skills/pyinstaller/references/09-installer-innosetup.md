@@ -141,7 +141,7 @@ GUI：`Inno Setup Compiler` 打开 `.iss` → `Compile`。命令行（ISCC.exe �
 
 ## 7.5 进阶：生产级 .iss 的三个实战机制（StellarHub 源码级）
 
-基础 `.iss`（上面 §4 模板）够用于首次安装；当应用要**自己更新自己**、要**便携版**、要**随包补 WebView2 运行时**时，需要下面三套机制。均取自 `pywebview/examples/StellarHub/packaging/StellarHub.iss`（源码级，可照搬思路）。
+基础 `.iss`（上面 §4 模板）够用于首次安装；当应用要**自己更新自己**、要**便携版**、要**随包补 WebView2 运行时**时，需要下面三套机制。均取自一个 pywebview 桌面应用（StellarHub）的生产级 `packaging/StellarHub.iss`（源码级，可照搬思路；行号即该 iss 中的真实行号）。
 
 **① 应用自更新协议**：更新器不是自己覆盖文件，而是让安装包在静默模式下跑一遍。应用更新器下载新安装包后，以 `/SILENT /SELFUPDATE=<state.json路径>` 启动它；iss 的 `[Code]` 用 `ExpandConstant('{param:SELFUPDATE|}')` 读该参数（`KeepProgressInView`，`:381` 用 `SetWindowPos` 把进度窗置顶但不抢焦点——静默更新没有前台权限）。结束时 `WriteSelfUpdateState`（`:848`）向 state.json 写 `done`/`failed`；`CurStepChanged`（`:857`）在 `ssInstall` 阶段用 `--warm` 预跑一次新 EXE（`[Run]` 里 `Check: IsSelfUpdate`，`:752`），因为新版本首次启动要扫全部 DLL（StellarHub 实测 15–20 秒），预热后 `ReopenAfterUpdate`（`:760`）再 `nowait` 重开应用。**纪律**：`[Run]` 的预热用 `runhidden waituntilterminated`，重开用 `nowait runasoriginaluser`；两条都带 `Check` 条件避免普通安装误触发。
 
@@ -149,9 +149,9 @@ GUI：`Inno Setup Compiler` 打开 `.iss` → `Compile`。命令行（ISCC.exe �
 
 **③ 便携版 .NET 加载失败的修复**：zip 用资源管理器解压后所有文件带"来自互联网"标记，.NET Framework 拒绝加载 `Python.Runtime.dll`（报 `Failed to resolve Python.Runtime.Loader.Initialize`）。解法是随 EXE 放一个 `StellarHub.exe.config`（PyInstaller 的 `EXE` 不生成它，由 build.ps1 在 PyInstaller 后 `Copy-Item` 过去），内容仅 `<configuration><runtime><loadFromRemoteSources enabled="true"/></runtime></configuration>`——这是微软 documented switch（`loadfromremotesources` 元素）。**适用面**：任何用 pythonnet/CLR 且要发便携版的应用都需要它，纯 CPython 应用不需要。
 
-> 另有两个容易被忽略但值得照搬的细节：`StellarHub.manifest` 声明 `asInvoker`（普通用户启动、管理员是应用内选项）、Win7–11 `supportedOS`（避免兼容垫片）、`dpiAware=true`（与 pywebview 运行时 SetProcessDPIAware 一致）、`longPathAware=true`（清理器要遍历深目录）；`[Files]` 里 WebView2 引导程序用 `Source: "https://go.microsoft.com/fwlink/p/?LinkId=2124703"; ... Flags: external download ...; Check: NeedsWebView2` 从微软官网现拉、仅当系统缺运行时——与 [PyInstaller 集成](../../pywebview/references/07-pyinstaller-intergration.md) 的"WebVIEW2_RUNTIME_PATH 随包分发"是两条路线（随包适合离线，官网现拉省体积），按目标机联网情况选。
+> 另有两个容易被忽略但值得照搬的细节：`StellarHub.manifest` 声明 `asInvoker`（普通用户启动、管理员是应用内选项）、Win7–11 `supportedOS`（避免兼容垫片）、`dpiAware=true`（与 pywebview 运行时 SetProcessDPIAware 一致）、`longPathAware=true`（清理器要遍历深目录）；`[Files]` 里 WebView2 引导程序用 `Source: "https://go.microsoft.com/fwlink/p/?LinkId=2124703"; ... Flags: external download ...; Check: NeedsWebView2` 从微软官网现拉、仅当系统缺运行时——与"固定版本运行时随包分发"（`WEBVIEW2_RUNTIME_PATH` 指向随包目录）是两条路线（随包适合离线，官网现拉省体积），按目标机联网情况选。
 
-**WebView2 运行时三路线取舍**（装包阶段决策，体积/版本以 [WebView2 官方分发文档](../../pywebview/docs/Microsoft%20Edge%20WebView2%20Runtime/concepts/distribution.md) 发布页为准，不在本文写死）：
+**WebView2 运行时三路线取舍**（装包阶段决策，体积/版本以 [WebView2 官方分发文档](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution) 发布页为准，不在本文写死）：
 
 | 路线 | 做法 | 安装包体积 | 适用 |
 |---|---|---|---|

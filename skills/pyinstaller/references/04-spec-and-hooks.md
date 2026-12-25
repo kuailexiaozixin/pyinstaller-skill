@@ -184,7 +184,7 @@ a = Analysis(
 
 不要把 `inspect`、`email`、`http.server` 放入排除清单：Web 框架/ASGI 服务器/pydantic 等运行时代码会导入它们，排除后构建看似成功、应用启动即崩溃。`tkinter` 只在确认项目与依赖都不引用时排除。
 
-**排除非目标平台后端**（Web 壳类应用）：打包单一平台时，`excludes` 应排除不会用到的其它平台后端（如 Windows 打包排除 `webview.platforms.qt`/`gtk`/`cocoa`/`cef`、Pillow 的 `PIL.ImageTk`/`PIL.ImageQt`），既瘦包又避免把用不到的 GUI 运行时打进去。具体后端清单按所用壳的官方说明定（pywebview 专属部分见 [pywebview 打包集成](../../pywebview/references/07-pyinstaller-intergration.md)），通用打包技能不写死框架清单。同样遵守「仅排除确认无间接引用者」——验证：对比加/不加固体的体积，不变即无效。
+**排除非目标平台后端**（Web 壳类应用）：打包单一平台时，`excludes` 应排除不会用到的其它平台后端（如 Windows 打包排除 `webview.platforms.qt`/`gtk`/`cocoa`/`cef`、Pillow 的 `PIL.ImageTk`/`PIL.ImageQt`），既瘦包又避免把用不到的 GUI 运行时打进去。具体后端清单按所用壳的官方说明定，通用打包技能不写死框架清单。同样遵守「仅排除确认无间接引用者」——验证：对比加/不加固体的体积，不变即无效。
 
 ### 命令行 --exclude-module 写法
 
