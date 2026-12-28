@@ -1,31 +1,25 @@
 ﻿{
   "schema": "upstream-sync-v1",
   "skill": "pyinstaller",
-  "description": "pyinstaller 上游源码快照台账：单一 git 源，pin 到最新 release tag，白名单保留式裁剪，逐字校验。",
+  "description": "pyinstaller 上游源码快照台账：多 git 源，按源 pin 到指定引用（最新 release tag / 默认分支），源级 include/exclude 裁剪无用文件，逐字校验，本地不留 .git。",
   "include": {
     "dirs": [
       "PyInstaller",
       "doc",
-      "tests"
+      "tests",
+      "bootloader"
     ],
-    "exclude": [
-      "doc/bootloader-building.rst",
-      "doc/development/",
-      "doc/conf.py",
-      "doc/Makefile",
-      "doc/make.bat",
-      "doc/requirements.txt",
-      "doc/_common_definitions.txt",
-      "doc/help2rst.py",
-      "doc/_static/css/",
-      "doc/_static/pyinstaller-draft1a-100_trans.png",
-      "doc/_static/pyinstaller-draft1a.ico",
-      "doc/pyi-makespec.1",
-      "doc/pyinstaller.1",
-      "doc/man-pages.rst",
-      "doc/man/"
+    "exclude": [],
+    "note": "缺省全局保留集（未单独配置 include 的源走此规则）：不裁剪有用文件；全部顶层配置文件 + PyInstaller/doc/tests/bootloader 四个子树全量保留；exclude 保持空列表，仅由 sync_upstream.py 的通用缓存规则（__pycache__/、*.pyc、.git/ 等）排除非源码产物。bootloader 子树用于需要降低杀软误报时的源码重编译；doc/man-pages.rst 与 doc/man/ 含 --contents-directory 等 CLI 选项权威说明；fingerprint 由脚本 _relevant/_fingerprint 口径计算，--check 与快照基线同源。"
+  },
+  "tracking": {
+    "signals": [
+      "commit_sha",
+      "structural_anchors",
+      "blob_fingerprint"
     ],
-    "note": "顶层配置文件全部保留；以上三个顶层目录整体保留，但 exclude 列出的 doc 子路径不纳入同步：bootloader-building.rst（bootloader 源码未纳入，无法实操）、development/（贡献者开发流程）、man 页与 roff man（与 usage.rst 重复）、Sphinx 构建脚手架与无 rst 引用的静态素材；被 advanced-topics.rst 引用的 3 张归档结构图仍保留。其余顶层目录（bootloader/icons/news/release/scripts/.github 等）一律裁剪；.git 纳入裁剪、本地不留。fingerprint 由脚本 _relevant + _fingerprint 口径计算，--check 与快照基线同源。"
+    "log": "SYNCLOG.md",
+    "report": ".sync_upstream/status.json"
   },
   "sources": [
     {
@@ -35,8 +29,81 @@
       "local_dir": "pyinstaller",
       "pinned_tag": "v6.22.3",
       "pinned_sha": "ecd7993d65c43b254f4e3f718e36d5b4a70a3ed5",
-      "snapshot_sha256": "4718c8cd44e851dc99023e64e52d84d3abf38a6271395c82a33d067d67a1b3b3",
-      "note": "来源 releases/latest（v6.22.3，2026-09-12）；tag -> commit SHA 锁定；按保留清单逐文件下载+SHA 校验，增量只补下载不一致的文件；本地不留 .git。"
+      "snapshot_sha256": "47ac0464dfc653fb02df6dcfa92e1cd6614f3a0ed4eb89eb66d1270520bbada2",
+      "note": "来源 releases/latest（v6.22.3，2026-09-12）；tag -> commit SHA 锁定；按全局保留清单（不裁剪）逐文件下载+SHA 校验，增量只补下载不一致的文件；本地不留 .git。因保留集曾取消文档裁剪，snapshot_sha256 需在下次 --ensure 同步后按新保留集重算更新。",
+      "tracking": {
+        "anchors": [
+          "doc/man-pages.rst",
+          "doc/runtime-information.rst",
+          "doc/usage.rst",
+          "PyInstaller/building/api.py",
+          "bootloader"
+        ]
+      }
+    },
+    {
+      "id": "pyinstaller-hooks-contrib",
+      "repo": "pyinstaller/pyinstaller-hooks-contrib",
+      "ref": "latest_release_tag",
+      "local_dir": "hooks-contrib",
+      "pinned_tag": "v2026.11",
+      "pinned_sha": "b3958c85c720bc027071c1507f35df330289b7e0",
+      "snapshot_sha256": "79403dd27ae37b6056577b7c881f791e6c881560422d65639b63876ac3ee0b27",
+      "include": {
+        "dirs": [
+          "_pyinstaller_hooks_contrib"
+        ],
+        "exclude": [
+          ".pyup.yml",
+          "requirements-release.txt",
+          "requirements-test-libraries.txt",
+          "requirements-test.txt",
+          "tests/",
+          ".github/",
+          "news/",
+          "scripts/"
+        ],
+        "note": "只保留运行时 hook 载荷：_pyinstaller_hooks_contrib/（stdhooks/rthooks/utils/pre_* 共 728 文件）与全部顶层配置/许可/文档（LICENSE、README.md、pyproject.toml、setup.py、setup.cfg、MANIFEST.in、hooks-config.rst、CHANGELOG.rst、.gitignore）；裁掉测试、CI、changelog 片段、release/test 依赖清单与自动化脚本，避免同步整仓无用内容。"
+      },
+      "note": "第三方社区 hook 库（PyInstaller 官方配套）：为大量第三方 Python 库提供现成 hook，减少打包时手工写 hook。pin 到最新 release tag（v2026.11，2026-12）；tag -> commit SHA 锁定；按源级 include 裁剪后逐文件下载+SHA 校验；本地不留 .git。",
+      "tracking": {
+        "anchors": [
+          "_pyinstaller_hooks_contrib/stdhooks",
+          "LICENSE",
+          "pyproject.toml"
+        ]
+      }
+    },
+    {
+      "id": "pyinstaller-hooksample",
+      "repo": "pyinstaller/hooksample",
+      "ref": "default_branch",
+      "local_dir": "hooksample",
+      "pinned_tag": "master",
+      "pinned_sha": "a2aabc4372ebf0f9c0f861f2cba2d6053f29c6b4",
+      "snapshot_sha256": "885ca6d833a8db24a137f25fd00a644488ea4176ed9bfc89e1f09b0dfaeca989",
+      "include": {
+        "dirs": [
+          "src",
+          "tests"
+        ],
+        "exclude": [
+          ".dir-locals.el",
+          "docs-requirements.txt",
+          "readthedocs.yml",
+          "conf.py",
+          "index.rst"
+        ],
+        "note": "hooksample 是官方示例包，用于演示如何为一个第三方库编写 hook（setup 配置、hook 模板、rthook、pre_safe_import_module、打包自检 test）。保留 src/（pyi_hooksample 示例包本体）与 tests/（自检用例）；裁掉 Emacs 局部变量与 Sphinx/ReadTheDocs 文档构建配置（.dir-locals.el、docs-requirements.txt、readthedocs.yml、conf.py、index.rst），这些与学习/复用 hook 写法无关。仓库长期稳定（2022 起无大变更），按默认分支 HEAD 跟踪即可，无 release 机制。"
+      },
+      "note": "官方 hook 编写示例工程：演示 PyInstaller hook 的完整骨架（setup.py/setup.cfg/MANIFEST.in、__pyinstaller__/hook-*.py、rthooks、pre_safe_import_module、自检测试）。无 release，pin 到默认分支 master 的 HEAD commit；按源级 include 裁剪后逐文件下载+SHA 校验；本地不留 .git。",
+      "tracking": {
+        "anchors": [
+          "src/pyi_hooksample/__init__.py",
+          "setup.py",
+          "LICENSE"
+        ]
+      }
     }
   ]
 }
