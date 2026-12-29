@@ -33,7 +33,7 @@ python sync_upstream.py --ensure
 - **`hooks-contrib/`** — 第三方库现成 hook 官方快照（`_pyinstaller_hooks_contrib/`）。
 - **`hooksample/`** — 官方 hook 编写示例包快照（`src/pyi_hooksample/`、`tests/`）。
 
-打包与安装器的技术细节一律引用上述官方快照文档/源码/测试，以及 Inno Setup 安装目录中的官方手册 `ISetup.chm`、`Examples\`、`whatsnew.htm` 与在线官方文档 <https://jrsoftware.org/inno-setup/documentation/>。工作流只依赖 Python 环境；用户机未装 PyInstaller 或 Inno Setup 时，由工作流按官方说明自动安装（`pip install pyinstaller`；从官方下载页取安装包后按官方静默参数安装并自动编译），无需用户手动操作（见 SKILL.md 阶段 1、8）。
+打包与安装器的技术细节一律引用上述官方快照文档/源码/测试，以及 Inno Setup 安装目录中的官方手册 `ISetup.chm`、`Examples\`、`whatsnew.htm` 与在线官方文档 <https://jrsoftware.org/inno-setup/documentation/>。工作流按「先安装再使用」推进：先安装 Python（固定系统解释器）与 uv（<https://docs.astral.sh/uv/getting-started/installation/>），由 uv 建立隔离环境并安装 PyInstaller 与 pyinstaller-hooks-contrib；制作安装包前再按 Inno Setup 官方下载页 <https://jrsoftware.org/isdl.php> 安装 Inno Setup，随后定位 `ISCC.exe` 编译，无需用户手动准备工具（见 SKILL.md 阶段 1、8）。
 
 ## 许可
 
