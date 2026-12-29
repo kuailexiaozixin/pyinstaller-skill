@@ -61,3 +61,6 @@
 
 ## 2026-12-28 15:27:00
 - 修正未安装分支：删除「不装也行——由使用者在其机器上编译」的手动兜底，改为工作流自动化——从官方下载页 <https://jrsoftware.org/isdl.php>（jrsoftware/issrc 官方 release 直链）取安装包，按官方 "Setup Command-Line Parameters" 静默安装（`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR= /LOG=`，非管理员 `/CURRENTUSER`），随后定位 `ISCC.exe` 自动编译；README 前提句与阶段 8 下载链接同步更新。
+
+## 2026-12-29 10:14:11
+- pyinstaller: v6.22.3 → v6.22.3；head ecd7993d65c4 → ecd7993d65c4；快照 78f1b7655a51；通道 gh-api-blobs；下载 4/跳过 1415/裁剪 0
