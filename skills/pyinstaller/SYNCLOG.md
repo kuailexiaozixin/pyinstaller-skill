@@ -67,3 +67,6 @@
 
 ## 2026-12-29 16:15:00
 - 主线工作流 8 阶段重排为「动作/判据/文档/源码/核对判据」分层子目（信息零删改）；阶段 1 立「体积第一道闸——最小依赖闭包」并补前提校准（纯标准库 app 胖瘦环境产物相同，最小 venv 价值转为防意外 import 与可复现）；阶段 4 补 GUI 库（pywebview 包内 hook 自动发现判据 + tkinter/Tcl-Tk 内置收集与不可排除地板判据）；阶段 6 收口「两道闸」体积纪律与三层证据法。
+
+## 2026-12-29 17:58:00
+- 技能内容 v0.1.27：SKILL.md 阶段 4 新增「办公自动化库（xlwings / pywin32 COM）的无 hook 判据与地板」——三层证据法无 hook 不默认 collect-all、纯 Python COM 路线产物不含 xlwingsdll、COM 运行时地板不可 exclude、数值读回 float、真机 Excel 写读冒烟按 PID 核无残留；本地工作区未动，仅远端 skills/pyinstaller 虚拟树镜像
