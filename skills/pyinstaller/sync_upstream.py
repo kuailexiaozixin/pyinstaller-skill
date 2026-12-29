@@ -63,7 +63,7 @@ def _marker_state(marker: Path):
 
 CFG = json.loads(MANIFEST.read_text(encoding="utf-8-sig"))
 GLOBAL_INCLUDE = CFG.get("include", {})
-EXCLUDE_PATTERNS = ["__pycache__/", "*.pyc", "*.pyo", "*.pyd", ".git/", ".sync_upstream/",
+EXCLUDE_PATTERNS = ["__pycache__/", ".git/", ".sync_upstream/",
                     "*.egg-info/", ".pytest_cache/", ".mypy_cache/", ".venv/", "node_modules/"]
 
 def _src_include(src):
