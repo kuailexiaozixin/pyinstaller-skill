@@ -10,7 +10,7 @@
       "bootloader"
     ],
     "exclude": [],
-    "note": "缺省全局保留集（未单独配置 include 的源走此规则）：不裁剪有用文件；全部顶层配置文件 + PyInstaller/doc/tests/bootloader 四个子树全量保留；exclude 保持空列表，仅由 sync_upstream.py 的通用缓存规则（__pycache__/、*.pyc、.git/ 等）排除非源码产物。bootloader 子树用于需要降低杀软误报时的源码重编译；doc/man-pages.rst 与 doc/man/ 含 --contents-directory 等 CLI 选项权威说明；fingerprint 由脚本 _relevant/_fingerprint 口径计算，--check 与快照基线同源。"
+    "note": "缺省全局保留集（未单独配置 include 的源走此规则）：不裁剪有用文件；全部顶层配置文件 + PyInstaller/doc/tests/bootloader 四个子树全量保留；exclude 保持空列表，仅由 sync_upstream.py 的通用缓存规则（__pycache__/、*.egg-info/、.git/ 等）排除非源码产物；不排除 *.pyc/*.pyd，以免误裁官方 tests/unit 中被单元测试引用的上游夹具（pyextension.pyd、mymodule2.pyc 等）。bootloader 子树用于需要降低杀软误报时的源码重编译；doc/man-pages.rst 与 doc/man/ 含 --contents-directory 等 CLI 选项权威说明；fingerprint 由脚本 _relevant/_fingerprint 口径计算，--check 与快照基线同源。"
   },
   "tracking": {
     "signals": [
@@ -29,7 +29,7 @@
       "local_dir": "pyinstaller",
       "pinned_tag": "v6.22.3",
       "pinned_sha": "ecd7993d65c43b254f4e3f718e36d5b4a70a3ed5",
-      "snapshot_sha256": "47ac0464dfc653fb02df6dcfa92e1cd6614f3a0ed4eb89eb66d1270520bbada2",
+      "snapshot_sha256": "78f1b7655a511606c8a54133fea57cd054bdbc8df924f265a69f39d9aadeea08",
       "note": "来源 releases/latest（v6.22.3，2026-09-12）；tag -> commit SHA 锁定；按全局保留清单（不裁剪）逐文件下载+SHA 校验，增量只补下载不一致的文件；本地不留 .git。因保留集曾取消文档裁剪，snapshot_sha256 需在下次 --ensure 同步后按新保留集重算更新。",
       "tracking": {
         "anchors": [
