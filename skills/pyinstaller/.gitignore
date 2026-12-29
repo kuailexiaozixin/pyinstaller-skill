@@ -10,6 +10,12 @@ pyinstaller/
 hooks-contrib/
 hooksample/
 
+# 依赖与发布产物：本地隔离环境与构建中间物/产物均不入库
+.venv/
+build/
+dist/
+*.egg-info/
+
 # 同步机制临时状态与缓存
 __pycache__/
 *.py[cod]
